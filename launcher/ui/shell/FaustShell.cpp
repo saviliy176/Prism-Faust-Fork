@@ -219,6 +219,11 @@ FaustShell::FaustShell(ShellActions actions, QWidget* parent)
             m_actions.addInstance();
         }
     });
+    connect(m_libraryPage, &LibraryPage::deleteInstancesRequested, this, [this](const QStringList& ids, bool deleteAll) {
+        if (m_actions.deleteInstances) {
+            m_actions.deleteInstances(ids, deleteAll);
+        }
+    });
 
     // Theme Studio signals
     connect(m_themeStudioPage, &ThemeStudioPage::openSettingsClicked, this, [this] {
@@ -483,5 +488,26 @@ void FaustShell::focusSearch()
             setActivePage(FaustNavRail::Page::Home, true);
             m_homePage->focusSearch();
             break;
+    }
+}
+
+void FaustShell::setLibrarySelectMode(bool enabled)
+{
+    if (m_libraryPage) {
+        m_libraryPage->setSelectMode(enabled);
+    }
+}
+
+void FaustShell::selectAllInLibrary()
+{
+    if (m_libraryPage) {
+        m_libraryPage->selectAllVisible();
+    }
+}
+
+void FaustShell::selectFirstInLibrary(int count)
+{
+    if (m_libraryPage) {
+        m_libraryPage->selectFirstVisible(count);
     }
 }

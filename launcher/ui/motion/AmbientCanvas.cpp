@@ -228,8 +228,54 @@ void AmbientCanvas::tick()
             case AmbientEffect::Starfield:
                 // Shooting star cadence
                 break;
+            case AmbientEffect::NewYear:
+                if (pt.tintIdx < 3) {
+                    // Falling snow with gentle sinusoidal sway and slow rotation
+                    pt.y += pt.speed * step;
+                    pt.x += std::sin(m_time * 0.65 + pt.phase) * pt.drift * step;
+                    pt.rotation += pt.rotSpeed * step;
+                    if (pt.y > 1.08) {
+                        pt.y = -0.08;
+                        pt.x = QRandomGenerator::global()->generateDouble();
+                    }
+                    if (pt.x < -0.06)
+                        pt.x = 1.06;
+                    if (pt.x > 1.06)
+                        pt.x = -0.06;
+                } else {
+                    // Rising golden champagne sparkles
+                    pt.y -= pt.speed * step;
+                    pt.x += std::sin(m_time * 1.15 + pt.phase) * pt.drift * step;
+                    if (pt.y < -0.06) {
+                        pt.y = 1.06;
+                        pt.x = QRandomGenerator::global()->generateDouble();
+                    }
+                    if (pt.x < -0.05)
+                        pt.x = 1.05;
+                    if (pt.x > 1.05)
+                        pt.x = -0.05;
+                }
+                break;
             case AmbientEffect::None:
                 break;
+        }
+    }
+
+    if (m_effect == AmbientEffect::NewYear) {
+        if (m_fireworkProgress >= 0.0) {
+            m_fireworkProgress += step * 0.42;
+            if (m_fireworkProgress > 1.0) {
+                m_fireworkProgress = -1.0;
+                m_fireworkTimer = 2.6 + QRandomGenerator::global()->generateDouble() * 3.8;
+            }
+        } else {
+            m_fireworkTimer -= step;
+            if (m_fireworkTimer <= 0.0) {
+                auto* rng = QRandomGenerator::global();
+                m_fireworkCenter = QPointF(0.18 + rng->generateDouble() * 0.64, 0.16 + rng->generateDouble() * 0.19);
+                m_fireworkColorIdx = (m_fireworkColorIdx + 1) % 3;
+                m_fireworkProgress = 0.0;
+            }
         }
     }
 
@@ -363,6 +409,42 @@ void AmbientCanvas::seedParticles()
                 pt.tintIdx = i % 2;
                 m_particles.push_back(pt);
             }
+            break;
+        }
+        case AmbientEffect::NewYear: {
+            m_particles.reserve(76);
+            // Layered snowflakes (tintIdx 0..2)
+            for (int i = 0; i < 54; ++i) {
+                Particle pt;
+                pt.depth = rand01();
+                pt.x = rand01();
+                pt.y = rand01();
+                pt.size = 2.0 + pt.depth * 9.0;
+                pt.speed = 0.015 + pt.depth * 0.036;
+                pt.drift = 0.008 + rand01() * 0.016;
+                pt.phase = rand01() * kTwoPi;
+                pt.rotation = rand01() * kTwoPi;
+                pt.rotSpeed = (rand01() - 0.5) * 0.55;
+                pt.tintIdx = i % 3;
+                m_particles.push_back(pt);
+            }
+            // Rising champagne gold sparkles (tintIdx 3..4)
+            for (int i = 0; i < 22; ++i) {
+                Particle pt;
+                pt.depth = 0.30 + rand01() * 0.70;
+                pt.x = rand01();
+                pt.y = rand01();
+                pt.size = 2.2 + pt.depth * 3.2;
+                pt.speed = 0.020 + pt.depth * 0.036;
+                pt.drift = 0.009 + rand01() * 0.015;
+                pt.phase = rand01() * kTwoPi;
+                pt.tintIdx = 3 + (i % 2);
+                m_particles.push_back(pt);
+            }
+            m_fireworkCenter = QPointF(0.72, 0.24);
+            m_fireworkProgress = 0.35;
+            m_fireworkTimer = 2.8;
+            m_fireworkColorIdx = 0;
             break;
         }
         case AmbientEffect::None:
@@ -521,6 +603,9 @@ void AmbientCanvas::ensureFrameCache()
                 break;
             case AmbientEffect::CyberGrid:
                 paintCyberGrid(p, w, h, intensity);
+                break;
+            case AmbientEffect::NewYear:
+                paintNewYear(p, w, h, intensity);
                 break;
             case AmbientEffect::None:
                 break;
@@ -893,4 +978,225 @@ void AmbientCanvas::paintCyberGrid(QPainter& p, qreal w, qreal h, qreal intensit
         p.setBrush(withAlphaF(col.lighter(145), alpha));
         p.drawRect(QRectF(px - pt.size * 0.55, py - pt.size * 0.55, pt.size * 1.1, pt.size * 1.1));
     }
+}
+
+void AmbientCanvas::paintNewYear(QPainter& p, qreal w, qreal h, qreal intensity)
+{
+    const QColor gold(QStringLiteral("#FBBF24"));
+    const QColor champagne(QStringLiteral("#FEF3C7"));
+    const QColor ruby(QStringLiteral("#FB7185"));
+    const QColor emerald(QStringLiteral("#34D399"));
+    const QColor icySky(QStringLiteral("#7DD3FC"));
+    const QColor snowWhite = m_tokens.isDark ? QColor(255, 250, 240) : safeColor(m_tokens.accent, gold);
+    const QColor bulbPalette[4] = { gold, ruby, emerald, icySky };
+
+    const qreal parX = m_currentParallax.x() * 22.0;
+    const qreal parY = m_currentParallax.y() * 14.0;
+
+    // 1. Soft festive firework starburst in upper sky (drawn behind foreground snow)
+    if (m_fireworkProgress >= 0.0 && m_fireworkProgress <= 1.0) {
+        const qreal t = m_fireworkProgress;
+        const qreal easeOut = 1.0 - std::pow(1.0 - t, 2.4);
+        const qreal fadeEnv = std::sin(t * kPi) * (1.0 - t * 0.42) * intensity;
+        const qreal maxR = std::min(w, h) * 0.145;
+        const qreal cx = m_fireworkCenter.x() * w + parX * 0.35;
+        const qreal cy = m_fireworkCenter.y() * h + parY * 0.35;
+
+        const QColor primary = (m_fireworkColorIdx == 0) ? gold : ((m_fireworkColorIdx == 1) ? ruby : icySky);
+        const QColor secondary = (m_fireworkColorIdx == 0) ? ruby : ((m_fireworkColorIdx == 1) ? gold : emerald);
+
+        // Radial center glow
+        const qreal glowR = maxR * (0.45 + easeOut * 0.85);
+        QRadialGradient burstGlow(QPointF(cx, cy), glowR);
+        burstGlow.setColorAt(0.0, withAlphaF(champagne, 0.24 * fadeEnv));
+        burstGlow.setColorAt(0.35, withAlphaF(primary, 0.14 * fadeEnv));
+        burstGlow.setColorAt(1.0, withAlphaF(primary, 0.0));
+        p.setPen(Qt::NoPen);
+        p.setBrush(burstGlow);
+        p.drawEllipse(QPointF(cx, cy), glowR, glowR);
+
+        // Primary radiating dotted spark trails
+        const int primaryRays = 18;
+        const qreal droop = t * t * maxR * 0.22;
+        for (int r = 0; r < primaryRays; ++r) {
+            const qreal ang = static_cast<qreal>(r) * (kTwoPi / static_cast<qreal>(primaryRays)) + (m_fireworkColorIdx * 0.17);
+            const qreal rayScale = 0.88 + 0.18 * std::sin(static_cast<qreal>(r) * 2.7);
+            const qreal cosA = std::cos(ang);
+            const qreal sinA = std::sin(ang);
+            const QColor sparkCol = (r % 3 == 0) ? secondary : primary;
+
+            constexpr int kDots = 5;
+            for (int d = 0; d < kDots; ++d) {
+                const qreal frac = static_cast<qreal>(d + 1) / static_cast<qreal>(kDots);
+                const qreal dist = maxR * easeOut * rayScale * (0.30 + frac * 0.70);
+                const qreal sx = cx + cosA * dist;
+                const qreal sy = cy + sinA * dist + droop * frac;
+                const qreal dotR = (0.9 + frac * 1.45) * (1.0 - t * 0.35);
+                const qreal dotAlpha = (0.28 + 0.72 * frac) * fadeEnv;
+                p.setBrush(withAlphaF(d == kDots - 1 ? champagne : sparkCol, dotAlpha));
+                p.drawEllipse(QPointF(sx, sy), dotR, dotR);
+            }
+        }
+
+        // Inner offset delicate spark ring
+        const int innerRays = 12;
+        for (int r = 0; r < innerRays; ++r) {
+            const qreal ang = (static_cast<qreal>(r) + 0.5) * (kTwoPi / static_cast<qreal>(innerRays));
+            const qreal dist = maxR * easeOut * 0.56;
+            const qreal sx = cx + std::cos(ang) * dist;
+            const qreal sy = cy + std::sin(ang) * dist + droop * 0.45;
+            const qreal dotR = 1.45 * (1.0 - t * 0.30);
+            p.setBrush(withAlphaF(secondary.lighter(135), 0.78 * fadeEnv));
+            p.drawEllipse(QPointF(sx, sy), dotR, dotR);
+        }
+    }
+
+    // 2. Falling layered crystalline snowflakes & rising champagne sparkles
+    for (const auto& pt : m_particles) {
+        if (pt.tintIdx < 3) {
+            // Snowflake
+            const qreal px = pt.x * w + parX * (0.2 + pt.depth * 0.8);
+            const qreal py = pt.y * h + parY * (0.2 + pt.depth * 0.8);
+            const QColor col = (pt.tintIdx == 0) ? snowWhite : (pt.tintIdx == 1 ? champagne : icySky.lighter(145));
+            const qreal alpha = (0.20 + pt.depth * 0.48) * intensity;
+
+            if (pt.depth < 0.55) {
+                p.setPen(Qt::NoPen);
+                p.setBrush(withAlphaF(col, alpha * 0.78));
+                p.drawEllipse(QPointF(px, py), pt.size * 0.44, pt.size * 0.44);
+            } else {
+                p.save();
+                p.translate(px, py);
+                p.rotate(pt.rotation * 180.0 / kPi);
+                const qreal r = pt.size * 0.76;
+                p.setPen(QPen(withAlphaF(col, alpha), 1.15, Qt::SolidLine, Qt::RoundCap));
+                for (int arm = 0; arm < 3; ++arm) {
+                    const qreal ang = arm * (kPi / 3.0);
+                    const qreal ax = std::cos(ang) * r;
+                    const qreal ay = std::sin(ang) * r;
+                    p.drawLine(QPointF(-ax, -ay), QPointF(ax, ay));
+                }
+                if (pt.size > 7.4) {
+                    // Subtle crystal side-barbs on hero foreground flakes
+                    p.setPen(QPen(withAlphaF(col, alpha * 0.8), 0.9, Qt::SolidLine, Qt::RoundCap));
+                    for (int arm = 0; arm < 6; ++arm) {
+                        const qreal ang = arm * (kPi / 3.0);
+                        const qreal bx = std::cos(ang) * (r * 0.62);
+                        const qreal by = std::sin(ang) * (r * 0.62);
+                        const qreal twig = r * 0.28;
+                        p.drawLine(QPointF(bx, by), QPointF(bx + std::cos(ang + 0.75) * twig, by + std::sin(ang + 0.75) * twig));
+                        p.drawLine(QPointF(bx, by), QPointF(bx + std::cos(ang - 0.75) * twig, by + std::sin(ang - 0.75) * twig));
+                    }
+                }
+                p.setPen(Qt::NoPen);
+                p.setBrush(withAlphaF(col, std::min(1.0, alpha * 1.25)));
+                p.drawEllipse(QPointF(0.0, 0.0), 1.35, 1.35);
+                p.restore();
+            }
+        } else {
+            // Rising golden champagne sparkle (4-point twinkle star)
+            const qreal twinkle = 0.42 + 0.58 * std::sin(m_time * 2.8 + pt.phase);
+            const qreal fadeEdge = std::clamp(std::min(pt.y * 3.0, (1.0 - pt.y) * 4.0 + 0.25), 0.0, 1.0);
+            const qreal alpha = (0.28 + 0.58 * pt.depth) * twinkle * fadeEdge * intensity;
+            const QColor col = (pt.tintIdx == 3) ? gold : champagne;
+            const qreal px = pt.x * w + parX * (0.25 + pt.depth * 0.75);
+            const qreal py = pt.y * h + parY * (0.25 + pt.depth * 0.75);
+
+            const qreal haloR = pt.size * 3.2;
+            QRadialGradient halo(QPointF(px, py), haloR);
+            halo.setColorAt(0.0, withAlphaF(col, alpha * 0.52));
+            halo.setColorAt(0.5, withAlphaF(col, alpha * 0.16));
+            halo.setColorAt(1.0, withAlphaF(col, 0.0));
+            p.setPen(Qt::NoPen);
+            p.setBrush(halo);
+            p.drawEllipse(QPointF(px, py), haloR, haloR);
+
+            p.setBrush(withAlphaF(champagne, std::min(1.0, alpha * 1.2)));
+            const qreal spike = pt.size * (1.2 + 0.45 * twinkle);
+            const qreal thin = pt.size * 0.26;
+            QPainterPath star;
+            star.moveTo(px, py - spike);
+            star.lineTo(px + thin, py - thin);
+            star.lineTo(px + spike, py);
+            star.lineTo(px + thin, py + thin);
+            star.lineTo(px, py + spike);
+            star.lineTo(px - thin, py + thin);
+            star.lineTo(px - spike, py);
+            star.lineTo(px - thin, py - thin);
+            star.closeSubpath();
+            p.drawPath(star);
+        }
+    }
+
+    // 3. Draped fairy-light garland across the top edge (two gentle catenary strands)
+    const int numSwoops = (w >= 900.0) ? 3 : 2;
+    const qreal strandMargin = 20.0;
+    const qreal totalSpan = w + strandMargin * 2.0;
+
+    auto paintGarlandStrand = [&](qreal anchorY, qreal sag, int bulbsPerSwoop, qreal wireAlpha, qreal glowScale, int phaseOffset) {
+        const qreal spanW = totalSpan / static_cast<qreal>(numSwoops);
+        const qreal sway = parX * 0.14;
+        const QColor wireCol(176, 154, 106);
+
+        // Wire path
+        QPainterPath wire;
+        for (int s = 0; s < numSwoops; ++s) {
+            const qreal x0 = -strandMargin + static_cast<qreal>(s) * spanW + sway;
+            const qreal x1 = x0 + spanW;
+            const qreal ctrlX = (x0 + x1) * 0.5;
+            const qreal ctrlY = anchorY + sag * 2.0;
+            if (s == 0) {
+                wire.moveTo(x0, anchorY);
+            }
+            wire.quadTo(ctrlX, ctrlY, x1, anchorY);
+        }
+        p.setBrush(Qt::NoBrush);
+        p.setPen(QPen(withAlphaF(wireCol, wireAlpha * intensity), 1.15));
+        p.drawPath(wire);
+
+        // Bulbs evenly distributed along each quadratic Bezier swoop
+        for (int s = 0; s < numSwoops; ++s) {
+            const qreal x0 = -strandMargin + static_cast<qreal>(s) * spanW + sway;
+            const qreal x1 = x0 + spanW;
+            const qreal ctrlX = (x0 + x1) * 0.5;
+            const qreal ctrlY = anchorY + sag * 2.0;
+
+            for (int b = 0; b < bulbsPerSwoop; ++b) {
+                const qreal u = static_cast<qreal>(b + 1) / static_cast<qreal>(bulbsPerSwoop + 1);
+                const qreal inv = 1.0 - u;
+                const qreal bx = inv * inv * x0 + 2.0 * inv * u * ctrlX + u * u * x1;
+                const qreal by = inv * inv * anchorY + 2.0 * inv * u * ctrlY + u * u * anchorY;
+
+                const int idx = s * bulbsPerSwoop + b + phaseOffset;
+                const QColor bulbCol = bulbPalette[idx % 4];
+                const qreal twinkle = 0.68 + 0.32 * std::sin(m_time * (1.8 + static_cast<qreal>(idx % 5) * 0.27) + static_cast<qreal>(idx) * 1.3);
+                const qreal alpha = twinkle * intensity * glowScale;
+
+                // Soft radial halo
+                const qreal haloR = 13.5 * glowScale;
+                QRadialGradient halo(QPointF(bx, by + 2.5), haloR);
+                halo.setColorAt(0.0, withAlphaF(bulbCol, 0.42 * alpha));
+                halo.setColorAt(0.42, withAlphaF(bulbCol, 0.14 * alpha));
+                halo.setColorAt(1.0, withAlphaF(bulbCol, 0.0));
+                p.setPen(Qt::NoPen);
+                p.setBrush(halo);
+                p.drawEllipse(QPointF(bx, by + 2.5), haloR, haloR);
+
+                // Subtle socket cap
+                p.setBrush(withAlphaF(QColor(34, 42, 38), 0.72 * intensity));
+                p.drawRoundedRect(QRectF(bx - 1.4, by - 0.8, 2.8, 2.6), 0.8, 0.8);
+
+                // Round bulb glass + pinprick highlight
+                p.setBrush(withAlphaF(bulbCol, std::min(1.0, 0.88 * alpha)));
+                p.drawEllipse(QPointF(bx, by + 3.0), 2.75 * glowScale, 2.75 * glowScale);
+                p.setBrush(withAlphaF(QColor(255, 253, 245), std::min(1.0, 0.82 * alpha)));
+                p.drawEllipse(QPointF(bx - 0.75, by + 2.1), 0.95 * glowScale, 0.95 * glowScale);
+            }
+        }
+    };
+
+    // Subtle secondary counter-draped strand behind main strand
+    paintGarlandStrand(8.0 + parY * 0.08, 34.0, 6, 0.22, 0.78, 2);
+    // Crisp foreground primary garland strand
+    paintGarlandStrand(1.5 + parY * 0.12, 22.0, 7, 0.34, 1.0, 0);
 }

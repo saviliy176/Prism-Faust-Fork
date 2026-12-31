@@ -21,6 +21,7 @@
 #include <QDir>
 #include <QList>
 #include <QLoggingCategory>
+#include <QMap>
 #include <QObject>
 #include <QString>
 #include <QStringList>
@@ -75,6 +76,10 @@ class ThemeManager : public QObject {
     bool importThemeJson(const QString& filePath, QString* outThemeId = nullptr, QString* outError = nullptr);
     bool exportThemeJson(const QString& themeId, const QString& filePath, QString* outError = nullptr) const;
     bool isFaustTheme(const QString& themeId) const;
+    bool isCustomFaustTheme(const QString& themeId) const;
+    QList<DesignTokens> customFaustThemes() const;
+    bool saveCustomTheme(const DesignTokens& tokens, QString* outThemeId = nullptr, QString* outError = nullptr);
+    bool deleteCustomTheme(const QString& themeId, QString* outError = nullptr);
 
    signals:
     void themeAboutToChange(const QString& newThemeId);
@@ -84,6 +89,7 @@ class ThemeManager : public QObject {
    private:
     std::map<QString, std::unique_ptr<ITheme>> m_themes;
     QStringList m_themeOrder;
+    QMap<QString, QString> m_customThemeFiles;
     std::map<QString, IconTheme> m_icons;
     QDir m_iconThemeFolder{"iconthemes"};
     QDir m_applicationThemeFolder{"themes"};

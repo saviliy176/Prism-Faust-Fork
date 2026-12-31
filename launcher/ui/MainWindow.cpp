@@ -57,7 +57,9 @@
 #include <QActionGroup>
 #include <QApplication>
 #include <QButtonGroup>
+#include <QCollator>
 #include <QComboBox>
+#include <QDialog>
 #include <QFileDialog>
 #include <QFrame>
 #include <QHBoxLayout>
@@ -66,12 +68,16 @@
 #include <QKeyEvent>
 #include <QLabel>
 #include <QLineEdit>
+#include <QLinearGradient>
 #include <QMainWindow>
 #include <QMenu>
 #include <QMenuBar>
 #include <QMessageBox>
+#include <QMouseEvent>
 #include <QPainter>
+#include <QPainterPath>
 #include <QProgressDialog>
+#include <QSet>
 #include <QShortcut>
 #include <QShowEvent>
 #include <QStackedWidget>
@@ -82,6 +88,8 @@
 #include <QVBoxLayout>
 #include <QWidget>
 #include <QWidgetAction>
+#include <algorithm>
+#include <functional>
 #include <memory>
 
 #include <BaseInstance.h>
@@ -123,6 +131,7 @@
 #include "ui/shell/FaustNavRail.h"
 #include "ui/shell/FaustShell.h"
 #include "ui/themes/DesignTokens.h"
+#include "ui/themes/FaustIcons.h"
 #include "ui/themes/ITheme.h"
 #include "ui/themes/ThemeManager.h"
 #include "ui/widgets/EditableLabel.h"
@@ -284,6 +293,722 @@ QString shortLoaderLabel(PackProfile* profile)
         return QStringLiteral("Fabric");
     }
     return {};
+}
+
+QColor batchWithAlpha(const QColor& c, int alpha)
+{
+    QColor out = c;
+    out.setAlpha(qBound(0, alpha, 255));
+    return out;
+}
+
+class BatchPillButton : public QWidget {
+   public:
+    enum class Kind {
+        Neutral,
+        DangerSolid
+    };
+
+    BatchPillButton(const QString& text,
+                    Kind kind,
+                    std::function<void()> onClick,
+                    int height = 34,
+                    FaustIcons::Icon icon = FaustIcons::Icon::Trash,
+                    bool hasIcon = false,
+                    QWidget* parent = nullptr)
+        : QWidget(parent)
+        , m_text(text)
+        , m_kind(kind)
+        , m_onClick(std::move(onClick))
+        , m_icon(icon)
+        , m_hasIcon(hasIcon)
+        , m_tokens(DesignTokens::current())
+    {
+        setFixedHeight(height);
+        setCursor(Qt::PointingHandCursor);
+        updateMetrics();
+    }
+
+    void setText(const QString& text)
+    {
+        if (m_text == text) {
+            return;
+        }
+        m_text = text;
+        updateMetrics();
+        update();
+    }
+
+    void setEnabledState(bool enabled)
+    {
+        if (isEnabled() == enabled) {
+            return;
+        }
+        setEnabled(enabled);
+        setCursor(enabled ? Qt::PointingHandCursor : Qt::ArrowCursor);
+        update();
+    }
+
+   protected:
+    void enterEvent(QEnterEvent* /*event*/) override
+    {
+        m_hov = true;
+        update();
+    }
+
+    void leaveEvent(QEvent* /*event*/) override
+    {
+        m_hov = false;
+        m_pressed = false;
+        update();
+    }
+
+    void mousePressEvent(QMouseEvent* event) override
+    {
+        if (isEnabled() && event->button() == Qt::LeftButton) {
+            m_pressed = true;
+            update();
+            event->accept();
+            return;
+        }
+        QWidget::mousePressEvent(event);
+    }
+
+    void mouseReleaseEvent(QMouseEvent* event) override
+    {
+        const bool wasPressed = m_pressed;
+        m_pressed = false;
+        update();
+        if (isEnabled() && wasPressed && event->button() == Qt::LeftButton && rect().contains(event->position().toPoint())) {
+            if (m_onClick) {
+                m_onClick();
+            }
+            event->accept();
+            return;
+        }
+        QWidget::mouseReleaseEvent(event);
+    }
+
+    void paintEvent(QPaintEvent* /*event*/) override
+    {
+        QPainter p(this);
+        p.setRenderHint(QPainter::Antialiasing, true);
+
+        const bool en = isEnabled();
+        if (!en) {
+            p.setOpacity(0.42);
+        }
+
+        const qreal pressDrop = (m_pressed && en) ? 0.6 : 0.0;
+        const QRectF r = QRectF(rect()).adjusted(0.5, 0.5 + pressDrop, -0.5, -0.5 + pressDrop);
+        const qreal rad = static_cast<qreal>(qBound(8, m_tokens.controlRadius(), 12));
+
+        QColor fg = m_tokens.textPrimary;
+        if (m_kind == Kind::DangerSolid) {
+            QLinearGradient g(r.topLeft(), r.bottomRight());
+            g.setColorAt(0.0, (m_hov && en) ? m_tokens.danger.lighter(112) : m_tokens.danger);
+            g.setColorAt(1.0, (m_hov && en) ? m_tokens.danger.darker(104) : m_tokens.danger.darker(118));
+            p.setBrush(g);
+            p.setPen(QPen(batchWithAlpha(Qt::white, (m_hov && en) ? 120 : 60), 1.0));
+            fg = QColor(QStringLiteral("#FFFFFF"));
+        } else {
+            p.setBrush((m_hov && en) ? m_tokens.hoverBg : m_tokens.raisedBg);
+            p.setPen(QPen((m_hov && en) ? m_tokens.hairlineStrong : m_tokens.hairline, 1.0));
+            fg = (m_hov && en) ? m_tokens.textPrimary : m_tokens.textSecondary;
+        }
+        p.drawRoundedRect(r, rad, rad);
+
+        p.setFont(makeFont());
+        p.setPen(fg);
+        int textX = 14;
+        if (m_hasIcon) {
+            FaustIcons::render(&p, QRectF(14.0, (height() - 14.0) * 0.5 + pressDrop, 14.0, 14.0), m_icon, fg, 1.9);
+            textX = 34;
+        }
+        p.drawText(QRectF(textX, pressDrop, width() - textX - 14.0, height()), Qt::AlignCenter, m_text);
+    }
+
+   private:
+    QFont makeFont() const
+    {
+        QFont f = font();
+        if (!m_tokens.fontFamily.isEmpty()) {
+            f.setFamily(m_tokens.fontFamily);
+        }
+        f.setPixelSize(12);
+        f.setWeight(QFont::DemiBold);
+        return f;
+    }
+
+    void updateMetrics()
+    {
+        const QFontMetrics fm(makeFont());
+        const int iconExtra = m_hasIcon ? 20 : 0;
+        setFixedWidth(14 + iconExtra + fm.horizontalAdvance(m_text) + 14);
+    }
+
+    QString m_text;
+    Kind m_kind;
+    std::function<void()> m_onClick;
+    FaustIcons::Icon m_icon;
+    bool m_hasIcon = false;
+    DesignTokens m_tokens;
+    bool m_hov = false;
+    bool m_pressed = false;
+};
+
+class BatchDeleteRow : public QWidget {
+   public:
+    struct ItemInfo {
+        QString id;
+        QString name;
+        QString meta;
+        QIcon icon;
+        bool running = false;
+        int shortcutCount = 0;
+    };
+
+    BatchDeleteRow(ItemInfo info, bool checked, std::function<void(bool)> onToggle, QWidget* parent = nullptr)
+        : QWidget(parent)
+        , m_info(std::move(info))
+        , m_checked(!m_info.running && checked)
+        , m_onToggle(std::move(onToggle))
+        , m_tokens(DesignTokens::current())
+    {
+        setFixedHeight(60);
+        setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Fixed);
+        setCursor(m_info.running ? Qt::ForbiddenCursor : Qt::PointingHandCursor);
+    }
+
+    const QString& instanceId() const { return m_info.id; }
+    bool isRunning() const { return m_info.running; }
+    bool isChecked() const { return m_checked; }
+    int shortcutCount() const { return m_info.shortcutCount; }
+
+    void setChecked(bool checked)
+    {
+        const bool next = !m_info.running && checked;
+        if (m_checked == next) {
+            return;
+        }
+        m_checked = next;
+        update();
+    }
+
+   protected:
+    void enterEvent(QEnterEvent* /*event*/) override
+    {
+        if (!m_info.running) {
+            m_hov = true;
+            update();
+        }
+    }
+
+    void leaveEvent(QEvent* /*event*/) override
+    {
+        m_hov = false;
+        update();
+    }
+
+    void mouseReleaseEvent(QMouseEvent* event) override
+    {
+        if (!m_info.running && event->button() == Qt::LeftButton && rect().contains(event->position().toPoint())) {
+            m_checked = !m_checked;
+            update();
+            if (m_onToggle) {
+                m_onToggle(m_checked);
+            }
+            event->accept();
+            return;
+        }
+        QWidget::mouseReleaseEvent(event);
+    }
+
+    void paintEvent(QPaintEvent* /*event*/) override
+    {
+        QPainter p(this);
+        p.setRenderHint(QPainter::Antialiasing, true);
+        p.setRenderHint(QPainter::SmoothPixmapTransform, true);
+
+        const QRectF r = QRectF(rect()).adjusted(0.5, 0.5, -0.5, -0.5);
+        const qreal rad = static_cast<qreal>(qBound(8, m_tokens.controlRadius(), 14));
+
+        QColor fill = m_tokens.raisedBg;
+        QColor border = m_tokens.borderSubtle.isValid() ? m_tokens.borderSubtle : m_tokens.hairline;
+        if (m_info.running) {
+            fill = batchWithAlpha(m_tokens.raisedBg, 145);
+            border = batchWithAlpha(m_tokens.warning, 95);
+        } else if (m_checked) {
+            fill = batchWithAlpha(m_tokens.danger, m_tokens.isDark ? 36 : 22);
+            border = batchWithAlpha(m_tokens.danger, m_tokens.isDark ? 155 : 130);
+        } else if (m_hov) {
+            fill = m_tokens.hoverBg;
+            border = m_tokens.hairlineStrong;
+        }
+
+        p.setBrush(fill);
+        p.setPen(QPen(border, 1.0));
+        p.drawRoundedRect(r, rad, rad);
+
+        // Custom rounded checkbox (20x20)
+        const QRectF cb(14.0, (height() - 20.0) * 0.5, 20.0, 20.0);
+        if (m_info.running) {
+            p.setBrush(batchWithAlpha(m_tokens.hairline, 60));
+            p.setPen(QPen(batchWithAlpha(m_tokens.textMuted, 90), 1.2));
+            p.drawRoundedRect(cb, 6.0, 6.0);
+        } else if (m_checked) {
+            p.setBrush(m_tokens.danger);
+            p.setPen(QPen(batchWithAlpha(Qt::white, 130), 1.0));
+            p.drawRoundedRect(cb, 6.0, 6.0);
+            FaustIcons::render(&p, cb.adjusted(3.5, 3.5, -3.5, -3.5), FaustIcons::Icon::Check, QColor(Qt::white), 2.2);
+        } else {
+            p.setBrush(m_tokens.surfaceSolid);
+            p.setPen(QPen(m_hov ? batchWithAlpha(m_tokens.danger, 180) : m_tokens.hairlineStrong, 1.4));
+            p.drawRoundedRect(cb, 6.0, 6.0);
+        }
+
+        // Instance icon well (36x36)
+        const QRectF iconWell(46.0, (height() - 36.0) * 0.5, 36.0, 36.0);
+        p.setBrush(batchWithAlpha(m_tokens.canvasBg, 180));
+        p.setPen(QPen(m_tokens.hairline, 1.0));
+        p.drawRoundedRect(iconWell, 9.0, 9.0);
+        m_info.icon.paint(&p, iconWell.adjusted(4.0, 4.0, -4.0, -4.0).toRect(), Qt::AlignCenter);
+
+        // Right-side pill reserve
+        int rightReserve = 16;
+        if (m_info.running) {
+            QFont pf = font();
+            if (!m_tokens.fontFamily.isEmpty()) {
+                pf.setFamily(m_tokens.fontFamily);
+            }
+            pf.setPixelSize(11);
+            pf.setWeight(QFont::DemiBold);
+            const QString runText = QObject::tr("Running");
+            const int pw = 10 + QFontMetrics(pf).horizontalAdvance(runText) + 10;
+            const QRectF pr(width() - 14.0 - pw, (height() - 24.0) * 0.5, pw, 24.0);
+            p.setBrush(batchWithAlpha(m_tokens.warning, m_tokens.isDark ? 42 : 30));
+            p.setPen(QPen(batchWithAlpha(m_tokens.warning, 160), 1.0));
+            p.drawRoundedRect(pr, 12.0, 12.0);
+            p.setFont(pf);
+            p.setPen(m_tokens.isDark ? m_tokens.warning.lighter(125) : m_tokens.warning.darker(150));
+            p.drawText(pr, Qt::AlignCenter, runText);
+            rightReserve = pw + 26;
+        } else if (m_info.shortcutCount > 0) {
+            QFont sf = font();
+            if (!m_tokens.fontFamily.isEmpty()) {
+                sf.setFamily(m_tokens.fontFamily);
+            }
+            sf.setPixelSize(10);
+            sf.setWeight(QFont::Normal);
+            const QString scText = QObject::tr("%n shortcut(s)", "", m_info.shortcutCount);
+            const int sw = QFontMetrics(sf).horizontalAdvance(scText) + 4;
+            p.setFont(sf);
+            p.setPen(m_tokens.textMuted);
+            p.drawText(QRect(width() - 14 - sw, 0, sw, height()), Qt::AlignRight | Qt::AlignVCenter, scText);
+            rightReserve = sw + 24;
+        }
+
+        // Title & meta
+        const int textLeft = 94;
+        const int textWidth = qMax(60, width() - textLeft - rightReserve);
+
+        QFont nf = font();
+        if (!m_tokens.fontFamily.isEmpty()) {
+            nf.setFamily(m_tokens.fontFamily);
+        }
+        nf.setPixelSize(13);
+        nf.setWeight(QFont::DemiBold);
+        p.setFont(nf);
+        p.setPen(m_info.running ? m_tokens.textSecondary : m_tokens.textPrimary);
+        p.drawText(QRect(textLeft, 12, textWidth, 18), Qt::AlignLeft | Qt::AlignVCenter,
+                   QFontMetrics(nf).elidedText(m_info.name, Qt::ElideRight, textWidth));
+
+        QFont mf = font();
+        if (!m_tokens.fontFamily.isEmpty()) {
+            mf.setFamily(m_tokens.fontFamily);
+        }
+        mf.setPixelSize(11);
+        mf.setWeight(QFont::Normal);
+        p.setFont(mf);
+        p.setPen(m_tokens.textMuted);
+        p.drawText(QRect(textLeft, 32, textWidth, 16), Qt::AlignLeft | Qt::AlignVCenter,
+                   QFontMetrics(mf).elidedText(m_info.meta, Qt::ElideRight, textWidth));
+    }
+
+   private:
+    ItemInfo m_info;
+    bool m_checked = false;
+    bool m_hov = false;
+    std::function<void(bool)> m_onToggle;
+    DesignTokens m_tokens;
+};
+
+class BatchDeleteDialog : public QDialog {
+   public:
+    BatchDeleteDialog(const QStringList& preselectedIds, bool deleteAll, QWidget* parent = nullptr)
+        : QDialog(parent), m_tokens(DesignTokens::current())
+    {
+        setWindowTitle(QObject::tr("Delete Instances"));
+        setModal(true);
+        setMinimumSize(540, 440);
+        resize(600, 560);
+        setWindowFlags(windowFlags() & ~Qt::WindowContextHelpButtonHint);
+
+        setStyleSheet(QStringLiteral("QDialog { background-color: %1; border: 1px solid %2; }")
+                          .arg(m_tokens.surfaceSolid.name(), m_tokens.borderSubtle.name(QColor::HexArgb)));
+
+        auto* root = new QVBoxLayout(this);
+        root->setContentsMargins(24, 22, 24, 20);
+        root->setSpacing(14);
+
+        // Header
+        {
+            auto* header = new QHBoxLayout;
+            header->setSpacing(14);
+
+            auto* iconBadge = new QLabel(this);
+            iconBadge->setFixedSize(44, 44);
+            iconBadge->setAlignment(Qt::AlignCenter);
+            iconBadge->setPixmap(FaustIcons::makeIcon(FaustIcons::Icon::Trash, m_tokens.danger, 20, 1.9).pixmap(20, 20));
+            iconBadge->setStyleSheet(QStringLiteral(
+                                         "QLabel { background-color: %1; border: 1px solid %2; border-radius: 22px; }")
+                                         .arg(batchWithAlpha(m_tokens.danger, m_tokens.isDark ? 38 : 26).name(QColor::HexArgb),
+                                              batchWithAlpha(m_tokens.danger, 145).name(QColor::HexArgb)));
+            header->addWidget(iconBadge, 0, Qt::AlignTop);
+
+            auto* titleCol = new QVBoxLayout;
+            titleCol->setSpacing(4);
+            auto* titleLbl = new QLabel(QObject::tr("Delete Instances"), this);
+            QFont tf = font();
+            if (!m_tokens.fontFamily.isEmpty()) {
+                tf.setFamily(m_tokens.fontFamily);
+            }
+            tf.setPixelSize(18);
+            tf.setWeight(QFont::Bold);
+            titleLbl->setFont(tf);
+            titleLbl->setStyleSheet(QStringLiteral("color: %1; background: transparent; border: none;")
+                                        .arg(m_tokens.textPrimary.name()));
+            titleCol->addWidget(titleLbl);
+
+            auto* subLbl = new QLabel(QObject::tr("Move selected instances to the Trash Bin (recoverable when supported)."), this);
+            QFont sf = font();
+            if (!m_tokens.fontFamily.isEmpty()) {
+                sf.setFamily(m_tokens.fontFamily);
+            }
+            sf.setPixelSize(12);
+            subLbl->setFont(sf);
+            subLbl->setWordWrap(true);
+            subLbl->setStyleSheet(QStringLiteral("color: %1; background: transparent; border: none;")
+                                      .arg(m_tokens.textSecondary.name()));
+            titleCol->addWidget(subLbl);
+            header->addLayout(titleCol, 1);
+
+            root->addLayout(header);
+        }
+
+        // Action row above list
+        {
+            auto* tools = new QHBoxLayout;
+            tools->setSpacing(8);
+
+            m_countLabel = new QLabel(this);
+            QFont cf = font();
+            if (!m_tokens.fontFamily.isEmpty()) {
+                cf.setFamily(m_tokens.fontFamily);
+            }
+            cf.setPixelSize(12);
+            cf.setWeight(QFont::DemiBold);
+            m_countLabel->setFont(cf);
+            m_countLabel->setStyleSheet(QStringLiteral("color: %1; background: transparent; border: none;")
+                                            .arg(m_tokens.textSecondary.name()));
+            tools->addWidget(m_countLabel);
+
+            tools->addStretch(1);
+
+            m_selectAllBtn = new BatchPillButton(
+                QObject::tr("Select All"), BatchPillButton::Kind::Neutral,
+                [this] { setAllChecked(true); }, 30, FaustIcons::Icon::Check, false, this);
+            tools->addWidget(m_selectAllBtn);
+
+            m_uncheckAllBtn = new BatchPillButton(
+                QObject::tr("Uncheck All"), BatchPillButton::Kind::Neutral,
+                [this] { setAllChecked(false); }, 30, FaustIcons::Icon::Reset, false, this);
+            tools->addWidget(m_uncheckAllBtn);
+
+            root->addLayout(tools);
+        }
+
+        // Scrollable instance list
+        {
+            auto* scroll = new QScrollArea(this);
+            scroll->setWidgetResizable(true);
+            scroll->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
+            scroll->setFrameShape(QFrame::NoFrame);
+            scroll->setStyleSheet(QStringLiteral(
+                                      "QScrollArea { background-color: %1; border: 1px solid %2; border-radius: %3px; }"
+                                      "QScrollBar:vertical { background: transparent; width: 8px; margin: 4px 2px 4px 0px; }"
+                                      "QScrollBar::handle:vertical { background: %4; border-radius: 4px; min-height: 24px; }"
+                                      "QScrollBar::add-line:vertical, QScrollBar::sub-line:vertical { height: 0px; }")
+                                      .arg(m_tokens.canvasBg.name(),
+                                           m_tokens.hairline.name(),
+                                           QString::number(qBound(10, m_tokens.cardRadius(), 16)),
+                                           batchWithAlpha(m_tokens.textMuted, 110).name(QColor::HexArgb)));
+
+            auto* container = new QWidget(scroll);
+            container->setStyleSheet(QStringLiteral("background: transparent;"));
+            auto* listLay = new QVBoxLayout(container);
+            listLay->setContentsMargins(8, 8, 8, 8);
+            listLay->setSpacing(6);
+
+            const QSet<QString> preSet(preselectedIds.cbegin(), preselectedIds.cend());
+            QList<MinecraftInstance*> instances;
+            auto* model = APPLICATION->instances();
+            if (model) {
+                for (int i = 0; i < model->count(); ++i) {
+                    if (auto* inst = model->at(i)) {
+                        instances.append(inst);
+                    }
+                }
+            }
+
+            QCollator collator;
+            collator.setNumericMode(true);
+            collator.setCaseSensitivity(Qt::CaseInsensitive);
+            std::sort(instances.begin(), instances.end(), [&](MinecraftInstance* a, MinecraftInstance* b) {
+                return collator.compare(a->name(), b->name()) < 0;
+            });
+
+            if (instances.isEmpty()) {
+                auto* emptyLbl = new QLabel(QObject::tr("No instances available to delete."), container);
+                emptyLbl->setAlignment(Qt::AlignCenter);
+                emptyLbl->setStyleSheet(QStringLiteral("color: %1; padding: 32px; background: transparent;")
+                                            .arg(m_tokens.textMuted.name()));
+                listLay->addWidget(emptyLbl);
+            } else {
+                const bool showWithoutDays = APPLICATION->settings()->get("ShowGameTimeWithoutDays").toBool();
+                for (MinecraftInstance* inst : instances) {
+                    QStringList metaParts;
+                    if (PackProfile* profile = inst->getPackProfile()) {
+                        const QString mcVer = profile->getComponentVersion(QStringLiteral("net.minecraft"));
+                        if (!mcVer.isEmpty()) {
+                            metaParts.append(mcVer);
+                        }
+                        const QString loader = shortLoaderLabel(profile);
+                        metaParts.append(loader.isEmpty() ? QStringLiteral("Vanilla") : loader);
+                    }
+                    const int64_t played = inst->totalTimePlayed();
+                    if (played > 0) {
+                        metaParts.append(Time::prettifyDuration(played, showWithoutDays));
+                    }
+
+                    BatchDeleteRow::ItemInfo info;
+                    info.id = inst->id();
+                    info.name = inst->name();
+                    info.meta = metaParts.join(QStringLiteral(" · "));
+                    info.icon = APPLICATION->icons()->getIcon(inst->iconKey());
+                    info.running = inst->isRunning();
+                    info.shortcutCount = static_cast<int>(inst->shortcuts().size());
+
+                    const bool initialCheck = !info.running && (deleteAll || preSet.contains(info.id));
+                    auto* row = new BatchDeleteRow(info, initialCheck, [this](bool) { updateSummary(); }, container);
+                    m_rows.append(row);
+                    listLay->addWidget(row);
+                }
+            }
+
+            listLay->addStretch(1);
+            scroll->setWidget(container);
+            root->addWidget(scroll, 1);
+        }
+
+        // Footer
+        {
+            auto* footer = new QHBoxLayout;
+            footer->setSpacing(10);
+
+            m_footerHint = new QLabel(this);
+            QFont hf = font();
+            if (!m_tokens.fontFamily.isEmpty()) {
+                hf.setFamily(m_tokens.fontFamily);
+            }
+            hf.setPixelSize(11);
+            m_footerHint->setFont(hf);
+            m_footerHint->setStyleSheet(QStringLiteral("color: %1; background: transparent; border: none;")
+                                            .arg(m_tokens.textMuted.name()));
+            footer->addWidget(m_footerHint, 1);
+
+            auto* cancelBtn = new BatchPillButton(
+                QObject::tr("Cancel"), BatchPillButton::Kind::Neutral,
+                [this] { reject(); }, 36, FaustIcons::Icon::Check, false, this);
+            footer->addWidget(cancelBtn);
+
+            m_confirmBtn = new BatchPillButton(
+                QObject::tr("Delete Instances"), BatchPillButton::Kind::DangerSolid,
+                [this] { accept(); }, 36, FaustIcons::Icon::Trash, true, this);
+            footer->addWidget(m_confirmBtn);
+
+            root->addLayout(footer);
+        }
+
+        updateSummary();
+    }
+
+    QStringList selectedIds() const
+    {
+        QStringList ids;
+        for (const BatchDeleteRow* row : m_rows) {
+            if (row && !row->isRunning() && row->isChecked()) {
+                ids.append(row->instanceId());
+            }
+        }
+        return ids;
+    }
+
+   protected:
+    void showEvent(QShowEvent* event) override
+    {
+        QDialog::showEvent(event);
+        DwmTitleBar::apply(this, m_tokens.bgDeep, m_tokens.textPrimary, m_tokens.isDark);
+    }
+
+   private:
+    void setAllChecked(bool checked)
+    {
+        for (BatchDeleteRow* row : m_rows) {
+            if (row && !row->isRunning()) {
+                row->setChecked(checked);
+            }
+        }
+        updateSummary();
+    }
+
+    void updateSummary()
+    {
+        int totalCount = static_cast<int>(m_rows.size());
+        int runningCount = 0;
+        int checkedCount = 0;
+        int shortcutCount = 0;
+        for (const BatchDeleteRow* row : m_rows) {
+            if (!row) {
+                continue;
+            }
+            if (row->isRunning()) {
+                ++runningCount;
+            } else if (row->isChecked()) {
+                ++checkedCount;
+                shortcutCount += row->shortcutCount();
+            }
+        }
+
+        QString summary;
+        if (checkedCount == 0) {
+            summary = QObject::tr("None selected");
+        } else {
+            summary = QObject::tr("%1 of %2 selected").arg(checkedCount).arg(totalCount);
+        }
+        if (runningCount > 0) {
+            summary += QObject::tr("  ·  %n running (locked)", "", runningCount);
+        }
+        m_countLabel->setText(summary);
+
+        if (shortcutCount > 0) {
+            m_footerHint->setText(QObject::tr("Also removes %n registered shortcut(s).", "", shortcutCount));
+        } else {
+            m_footerHint->setText(QString());
+        }
+
+        const int deletableCount = totalCount - runningCount;
+        m_selectAllBtn->setEnabledState(deletableCount > 0 && checkedCount < deletableCount);
+        m_uncheckAllBtn->setEnabledState(checkedCount > 0);
+
+        if (checkedCount == 0) {
+            m_confirmBtn->setText(QObject::tr("Delete Instances"));
+            m_confirmBtn->setEnabledState(false);
+        } else if (checkedCount == 1) {
+            m_confirmBtn->setText(QObject::tr("Delete 1 Instance"));
+            m_confirmBtn->setEnabledState(true);
+        } else {
+            m_confirmBtn->setText(QObject::tr("Delete %1 Instances").arg(checkedCount));
+            m_confirmBtn->setEnabledState(true);
+        }
+    }
+
+    DesignTokens m_tokens;
+    QList<BatchDeleteRow*> m_rows;
+    QLabel* m_countLabel = nullptr;
+    QLabel* m_footerHint = nullptr;
+    BatchPillButton* m_selectAllBtn = nullptr;
+    BatchPillButton* m_uncheckAllBtn = nullptr;
+    BatchPillButton* m_confirmBtn = nullptr;
+};
+
+void showBatchDeleteDialog(QWidget* parent,
+                           const QStringList& preselectedIds,
+                           bool deleteAll,
+                           const QString& selectedIdBefore,
+                           QAction* undoTrashAction,
+                           FaustShell* shell,
+                           const std::function<void()>& onSelectedDeleted)
+{
+    BatchDeleteDialog dlg(preselectedIds, deleteAll, parent);
+    if (dlg.exec() != QDialog::Accepted) {
+        return;
+    }
+
+    const QStringList toDelete = dlg.selectedIds();
+    if (toDelete.isEmpty()) {
+        return;
+    }
+
+    auto* instances = APPLICATION->instances();
+    int deletedCount = 0;
+    int skippedCount = 0;
+    bool deletedSelected = false;
+
+    for (const QString& id : toDelete) {
+        MinecraftInstance* inst = instances->getInstanceById(id);
+        if (!inst || inst->isRunning()) {
+            ++skippedCount;
+            continue;
+        }
+        if (!checkLinkedInstances(id, parent, QObject::tr("Deleting"))) {
+            ++skippedCount;
+            continue;
+        }
+        if (!selectedIdBefore.isEmpty() && id == selectedIdBefore) {
+            deletedSelected = true;
+        }
+        if (!instances->trashInstance(id)) {
+            instances->deleteInstance(id);
+        }
+        ++deletedCount;
+    }
+
+    if (undoTrashAction) {
+        undoTrashAction->setEnabled(instances->trashedSomething());
+    }
+
+    if (deletedSelected) {
+        APPLICATION->settings()->set("SelectedInstance", QString());
+        if (onSelectedDeleted) {
+            onSelectedDeleted();
+        }
+    }
+
+    if (shell) {
+        shell->setLibrarySelectMode(false);
+        shell->refreshAll();
+    }
+
+    if (deletedCount > 0 && skippedCount == 0) {
+        ToastNotification::showMessage(parent, QObject::tr("Deleted %n instance(s)", "", deletedCount), ToastKind::Success, 2800);
+    } else if (deletedCount > 0 && skippedCount > 0) {
+        ToastNotification::showMessage(
+            parent, QObject::tr("Deleted %1 instance(s), skipped %2").arg(deletedCount).arg(skippedCount), ToastKind::Warning, 3200);
+    } else if (skippedCount > 0) {
+        ToastNotification::showMessage(
+            parent, QObject::tr("Skipped %n running or linked instance(s)", "", skippedCount), ToastKind::Warning, 3000);
+    }
 }
 }  // namespace
 
@@ -2414,6 +3139,11 @@ void MainWindow::initFaustShell()
     };
     actions.changeGroupSelected = [this] { on_actionChangeInstGroup_triggered(); };
     actions.deleteSelected = [this] { on_actionDeleteInstance_triggered(); };
+    actions.deleteInstances = [this](const QStringList& ids, bool deleteAll) {
+        const QString selectedIdBefore = m_selectedInstance ? m_selectedInstance->id() : QString();
+        showBatchDeleteDialog(this, ids, deleteAll, selectedIdBefore, ui->actionUndoTrashInstance, m_shell,
+                              [this] { selectionBad(); });
+    };
     actions.refreshInstances = [this] { refreshInstances(); };
     actions.manageAccounts = [this] { on_actionManageAccounts_triggered(); };
     actions.manageSkins = [this] { on_actionManageSkins_triggered(); };
@@ -2452,6 +3182,14 @@ QMenu* MainWindow::createShellMoreMenu(QWidget* parent)
     auto* menu = new QMenu(parent);
     menu->addAction(ui->actionAddInstance);
     menu->addAction(ui->actionUndoTrashInstance);
+    auto* batchDelAct = menu->addAction(
+        FaustIcons::makeIcon(FaustIcons::Icon::Trash, DesignTokens::current().danger, 16), tr("Select & Delete Multiple..."));
+    connect(batchDelAct, &QAction::triggered, this, [this] {
+        if (m_shell) {
+            m_shell->setActivePage(FaustNavRail::Page::Library, true);
+            m_shell->setLibrarySelectMode(true);
+        }
+    });
     menu->addSeparator();
     auto* foldersSub = menu->addMenu(tr("Folders"));
     foldersSub->addActions(ui->foldersMenu->actions());
@@ -2578,51 +3316,95 @@ void MainWindow::maybeRunPreviewCapture()
     }
     m_shell->setActivePage(FaustNavRail::Page::Home, false);
 
-    QTimer::singleShot(450, this, [this, saveShot, applyTempTheme, originalTheme, originalCrossfade] {
+    struct CaptureStep {
+        int delayMs = 380;
+        std::function<void()> run;
+    };
+
+    auto steps = std::make_shared<QList<CaptureStep>>();
+    auto addStep = [steps](int delayMs, std::function<void()> fn) {
+        steps->append(CaptureStep{ delayMs, std::move(fn) });
+    };
+
+    addStep(450, [this, saveShot, applyTempTheme] {
         saveShot(QStringLiteral("home_emerald.png"));
         applyTempTheme(QStringLiteral("neon_cyber"));
         m_shell->setActivePage(FaustNavRail::Page::Library, false);
-
-        QTimer::singleShot(380, this, [this, saveShot, applyTempTheme, originalTheme, originalCrossfade] {
-            saveShot(QStringLiteral("library_cyber.png"));
-            applyTempTheme(QStringLiteral("crimson_nether"));
-            m_shell->setActivePage(FaustNavRail::Page::Themes, false);
-
-            QTimer::singleShot(380, this, [this, saveShot, applyTempTheme, originalTheme, originalCrossfade] {
-                saveShot(QStringLiteral("themes_crimson.png"));
-                const auto scrolls = m_shell->findChildren<QScrollArea*>();
-                for (QScrollArea* s : scrolls) {
-                    if (s->isVisible() && s->verticalScrollBar() && s->verticalScrollBar()->maximum() > 200) {
-                        QScrollBar* vb = s->verticalScrollBar();
-                        for (int pos : { 100, 220, 340, 460, 560 }) {
-                            vb->setValue(qMin(pos, vb->maximum()));
-                            QApplication::processEvents();
-                            this->repaint();
-                        }
-                        saveShot(QStringLiteral("themes_scrolled.png"));
-                        vb->setValue(0);
-                        break;
-                    }
-                }
-                applyTempTheme(QStringLiteral("amethyst_end"));
-                m_shell->setActivePage(FaustNavRail::Page::Home, false);
-
-                QTimer::singleShot(420, this, [this, saveShot, applyTempTheme, originalTheme, originalCrossfade] {
-                    saveShot(QStringLiteral("home_amethyst.png"));
-                    applyTempTheme(QStringLiteral("daylight_studio"));
-                    m_shell->setActivePage(FaustNavRail::Page::Home, false);
-
-                    QTimer::singleShot(420, this, [saveShot, originalTheme, originalCrossfade] {
-                        saveShot(QStringLiteral("home_daylight.png"));
-                        APPLICATION->settings()->set("UiThemeCrossfade", originalCrossfade);
-                        APPLICATION->settings()->set("ApplicationTheme", originalTheme);
-                        if (!originalTheme.isEmpty()) {
-                            APPLICATION->themeManager()->setApplicationTheme(originalTheme);
-                        }
-                        QApplication::quit();
-                    });
-                });
-            });
-        });
     });
+    addStep(380, [this, saveShot, applyTempTheme] {
+        saveShot(QStringLiteral("library_cyber.png"));
+        applyTempTheme(QStringLiteral("crimson_nether"));
+        m_shell->setActivePage(FaustNavRail::Page::Themes, false);
+    });
+    addStep(380, [this, saveShot, applyTempTheme] {
+        saveShot(QStringLiteral("themes_crimson.png"));
+        const auto scrolls = m_shell->findChildren<QScrollArea*>();
+        for (QScrollArea* s : scrolls) {
+            if (s->isVisible() && s->verticalScrollBar() && s->verticalScrollBar()->maximum() > 200) {
+                QScrollBar* vb = s->verticalScrollBar();
+                for (int pos : { 100, 220, 340, 460, 560 }) {
+                    vb->setValue(qMin(pos, vb->maximum()));
+                    QApplication::processEvents();
+                    this->repaint();
+                }
+                saveShot(QStringLiteral("themes_scrolled.png"));
+                vb->setValue(0);
+                break;
+            }
+        }
+        applyTempTheme(QStringLiteral("amethyst_end"));
+        m_shell->setActivePage(FaustNavRail::Page::Home, false);
+    });
+    addStep(420, [this, saveShot, applyTempTheme] {
+        saveShot(QStringLiteral("home_amethyst.png"));
+        applyTempTheme(QStringLiteral("daylight_studio"));
+        m_shell->setActivePage(FaustNavRail::Page::Home, false);
+    });
+    addStep(420, [this, saveShot, applyTempTheme] {
+        saveShot(QStringLiteral("home_daylight.png"));
+        applyTempTheme(QStringLiteral("winter_new_year"));
+        m_shell->setActivePage(FaustNavRail::Page::Home, false);
+    });
+    addStep(420, [this, saveShot, applyTempTheme] {
+        saveShot(QStringLiteral("home_newyear.png"));
+        m_shell->setActivePage(FaustNavRail::Page::Themes, false);
+    });
+    addStep(380, [this, saveShot] {
+        const auto scrolls = m_shell->findChildren<QScrollArea*>();
+        for (QScrollArea* s : scrolls) {
+            if (s->isVisible() && s->verticalScrollBar()) {
+                s->verticalScrollBar()->setValue(0);
+                QApplication::processEvents();
+                this->repaint();
+                break;
+            }
+        }
+        saveShot(QStringLiteral("themes_newyear.png"));
+        m_shell->setActivePage(FaustNavRail::Page::Library, false);
+        m_shell->setLibrarySelectMode(true);
+        m_shell->selectFirstInLibrary(4);
+    });
+    addStep(400, [this, saveShot, originalTheme, originalCrossfade] {
+        saveShot(QStringLiteral("library_multiselect.png"));
+        m_shell->setLibrarySelectMode(false);
+        APPLICATION->settings()->set("UiThemeCrossfade", originalCrossfade);
+        APPLICATION->settings()->set("ApplicationTheme", originalTheme);
+        if (!originalTheme.isEmpty()) {
+            APPLICATION->themeManager()->setApplicationTheme(originalTheme);
+        }
+        QApplication::quit();
+    });
+
+    auto runStep = std::make_shared<std::function<void(int)>>();
+    *runStep = [this, steps, runStep](int idx) {
+        if (idx >= steps->size()) {
+            return;
+        }
+        const CaptureStep& step = steps->at(idx);
+        QTimer::singleShot(step.delayMs, this, [step, runStep, idx] {
+            step.run();
+            (*runStep)(idx + 1);
+        });
+    };
+    (*runStep)(0);
 }

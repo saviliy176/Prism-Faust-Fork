@@ -131,6 +131,15 @@ DesignTokens daylightStudio()
                             "#D97706", "#DC2626");
 }
 
+DesignTokens newYearMagic()
+{
+    return makeVibrantTheme("winter_new_year", "New Year Magic",
+                            "Midnight pine, champagne gold garland, falling snow, and festive sparks", true, AmbientEffect::NewYear,
+                            "#061314", "#0D2522", "#FBBF24", "#F43F5E", "#BA0B201F", "#0B1D1C", "#D414322F", "#A6FBBF24",
+                            "#38FDE68A", "#FFFBEB", "#FDE68A", "#8FB0A8", "#FBBF24", "#F43F5E", "#1A1002", "#34D399", "#FDE047",
+                            "#FB7185");
+}
+
 DesignTokens graphiteDark()
 {
     return findById(QStringLiteral("obsidian_electric"));
@@ -203,6 +212,8 @@ QList<DesignTokens> all()
                          AmbientEffect::Starfield, "#040406", "#0B0D14", "#60A5FA", "#E2E8F0", "#C70C0E14", "#0B0D12", "#DB151924",
                          "#8C60A5FA", "#2E94A3B8", "#F8FAFC", "#CBD5E1", "#64748B", "#60A5FA", "#A5B4FC", "#060E1F", "#34D399", "#FBBF24",
                          "#F87171"),
+        // 13. New Year Magic
+        newYearMagic(),
     };
 }
 
@@ -251,6 +262,9 @@ DesignTokens findById(const QString& id, bool* found)
     }
     if (key == QLatin1String("cyan_grid") || key == QLatin1String("ocean_teal") || key == QLatin1String("nord_frost")) {
         return findById(QStringLiteral("arctic_aurora"));
+    }
+    if (key == QLatin1String("new_year") || key == QLatin1String("winter")) {
+        return newYearMagic();
     }
 
     return emeraldForge();

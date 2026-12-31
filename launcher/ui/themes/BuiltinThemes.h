@@ -23,7 +23,7 @@
 
 namespace BuiltinThemes {
 
-/// Returns all 12 vibrant v2 flagship themes in curated display order.
+/// Returns all 13 vibrant v2 flagship themes in curated display order.
 QList<DesignTokens> all();
 
 /// Returns the default dark theme ("emerald_forge").
@@ -31,6 +31,9 @@ DesignTokens emeraldForge();
 
 /// Returns the default light theme ("daylight_studio").
 DesignTokens daylightStudio();
+
+/// Returns the festive seasonal theme ("winter_new_year").
+DesignTokens newYearMagic();
 
 /// Legacy v1 compatibility aliases mapped onto v2 vibrant themes.
 DesignTokens graphiteDark();

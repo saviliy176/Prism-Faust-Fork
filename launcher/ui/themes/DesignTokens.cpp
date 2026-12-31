@@ -138,6 +138,10 @@ AmbientEffect DesignTokens::effectFromString(const QString& s, AmbientEffect fal
     if (key == QLatin1String("cyber_grid") || key == QLatin1String("cybergrid")) {
         return AmbientEffect::CyberGrid;
     }
+    if (key == QLatin1String("new_year") || key == QLatin1String("newyear") || key == QLatin1String("winter")
+        || key == QLatin1String("holiday")) {
+        return AmbientEffect::NewYear;
+    }
     return fallback;
 }
 
@@ -158,6 +162,8 @@ QString DesignTokens::effectToString(AmbientEffect e)
             return QStringLiteral("frost");
         case AmbientEffect::CyberGrid:
             return QStringLiteral("cyber_grid");
+        case AmbientEffect::NewYear:
+            return QStringLiteral("new_year");
     }
     return QStringLiteral("aurora");
 }
@@ -179,6 +185,8 @@ QString DesignTokens::effectDisplayName(AmbientEffect e)
             return QStringLiteral("Frost");
         case AmbientEffect::CyberGrid:
             return QStringLiteral("Cyber Grid");
+        case AmbientEffect::NewYear:
+            return QStringLiteral("New Year");
     }
     return QStringLiteral("Aurora");
 }
@@ -317,6 +325,13 @@ QJsonObject DesignTokens::toJson() const
     root.insert(QStringLiteral("author"), author);
     root.insert(QStringLiteral("isDark"), isDark);
     root.insert(QStringLiteral("defaultEffect"), effectToString(defaultEffect));
+    if (!backgroundImagePath.isEmpty()) {
+        root.insert(QStringLiteral("backgroundImagePath"), backgroundImagePath);
+    }
+    root.insert(QStringLiteral("backgroundDim"), qBound(0, backgroundDim, 90));
+    root.insert(QStringLiteral("effectIntensity"), qBound(0, effectIntensity, 100));
+    root.insert(QStringLiteral("playButtonStyle"), playButtonStyleToString(playButtonStyle));
+    root.insert(QStringLiteral("baseRadius"), qBound(0, baseRadius, 20));
     root.insert(QStringLiteral("colors"), colors);
     return root;
 }
@@ -350,6 +365,23 @@ DesignTokens DesignTokens::fromJson(const QJsonObject& obj, const DesignTokens& 
     if (obj.contains(QStringLiteral("defaultEffect"))) {
         t.defaultEffect = effectFromString(obj.value(QStringLiteral("defaultEffect")).toString(), fallback.defaultEffect);
         t.effectMode = t.defaultEffect;
+    }
+
+    if (obj.contains(QStringLiteral("backgroundImagePath")) && obj.value(QStringLiteral("backgroundImagePath")).isString()) {
+        t.backgroundImagePath = obj.value(QStringLiteral("backgroundImagePath")).toString().trimmed();
+    }
+    if (obj.contains(QStringLiteral("backgroundDim")) && obj.value(QStringLiteral("backgroundDim")).isDouble()) {
+        t.backgroundDim = qBound(0, obj.value(QStringLiteral("backgroundDim")).toInt(fallback.backgroundDim), 90);
+    }
+    if (obj.contains(QStringLiteral("effectIntensity")) && obj.value(QStringLiteral("effectIntensity")).isDouble()) {
+        t.effectIntensity = qBound(0, obj.value(QStringLiteral("effectIntensity")).toInt(fallback.effectIntensity), 100);
+    }
+    if (obj.contains(QStringLiteral("playButtonStyle")) && obj.value(QStringLiteral("playButtonStyle")).isString()) {
+        t.playButtonStyle =
+            playButtonStyleFromString(obj.value(QStringLiteral("playButtonStyle")).toString(), fallback.playButtonStyle);
+    }
+    if (obj.contains(QStringLiteral("baseRadius")) && obj.value(QStringLiteral("baseRadius")).isDouble()) {
+        t.baseRadius = qBound(0, obj.value(QStringLiteral("baseRadius")).toInt(fallback.baseRadius), 20);
     }
 
     if (!obj.contains(QStringLiteral("colors")) || !obj.value(QStringLiteral("colors")).isObject()) {
@@ -504,8 +536,11 @@ DesignTokens DesignTokens::withOverridesApplied(DesignTokens base)
     const QString playStyleStr = settings->get(QStringLiteral("UiPlayButtonStyle")).toString();
     base.playButtonStyle = playButtonStyleFromString(playStyleStr, PlayButtonStyle::Gradient);
 
-    // Optional custom wallpaper & dim (v2)
-    base.backgroundImagePath = settings->get(QStringLiteral("UiBackgroundImage")).toString().trimmed();
+    // Optional custom wallpaper & dim (v2): preserve theme's own wallpaper when global override is empty
+    const QString wallpaperOverride = settings->get(QStringLiteral("UiBackgroundImage")).toString().trimmed();
+    if (!wallpaperOverride.isEmpty()) {
+        base.backgroundImagePath = wallpaperOverride;
+    }
     const int dimVal = settings->get(QStringLiteral("UiBackgroundDim")).toInt(&ok);
     base.backgroundDim = ok ? qBound(0, dimVal, 90) : 45;
 

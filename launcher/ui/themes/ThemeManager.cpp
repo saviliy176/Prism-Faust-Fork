@@ -234,7 +234,18 @@ bool ThemeManager::tryLoadFaustJsonTheme(const QFileInfo& jsonInfo,
         parsed.id = sanitizeThemeId(jsonInfo.baseName());
     }
 
+    const QString candidateId = parsed.id;
+    if (m_themes.contains(candidateId)) {
+        if (outError) {
+            *outError = QStringLiteral("Theme ID '%1' already exists.").arg(candidateId);
+        }
+        themeWarningLog() << "Theme(" << candidateId << ") from" << jsonInfo.absoluteFilePath() << "skipped to prevent id duplication";
+        return false;
+    }
+
     const QString id = addTheme(std::make_unique<FaustTheme>(std::move(parsed), searchPaths));
+    const QString canonical = jsonInfo.canonicalFilePath();
+    m_customThemeFiles.insert(id, canonical.isEmpty() ? jsonInfo.absoluteFilePath() : canonical);
     if (outId) {
         *outId = id;
     }
@@ -490,6 +501,164 @@ bool ThemeManager::isFaustTheme(const QString& themeId) const
     return dynamic_cast<FaustTheme*>(getTheme(themeId)) != nullptr;
 }
 
+bool ThemeManager::isCustomFaustTheme(const QString& themeId) const
+{
+    return !themeId.isEmpty() && m_customThemeFiles.contains(themeId);
+}
+
+QList<DesignTokens> ThemeManager::customFaustThemes() const
+{
+    QList<DesignTokens> result;
+    for (const QString& id : m_themeOrder) {
+        if (!m_customThemeFiles.contains(id)) {
+            continue;
+        }
+        if (auto* faust = dynamic_cast<FaustTheme*>(getTheme(id))) {
+            result.append(faust->baseTokens());
+        }
+    }
+    return result;
+}
+
+bool ThemeManager::saveCustomTheme(const DesignTokens& tokens, QString* outThemeId, QString* outError)
+{
+    const QString trimmedName = tokens.name.trimmed();
+    if (trimmedName.isEmpty()) {
+        if (outError) {
+            *outError = QStringLiteral("Theme name cannot be empty.");
+        }
+        return false;
+    }
+
+    DesignTokens saved = tokens;
+    saved.name = trimmedName;
+    saved.description = tokens.description.trimmed();
+    saved.author = tokens.author.trimmed();
+
+    QString id;
+    QString destFile;
+    QStringList existingSearchPaths;
+    const bool editingExisting = !tokens.id.isEmpty() && isCustomFaustTheme(tokens.id);
+
+    if (editingExisting) {
+        id = tokens.id;
+        destFile = m_customThemeFiles.value(id);
+        if (auto* existing = dynamic_cast<FaustTheme*>(getTheme(id))) {
+            existingSearchPaths = existing->searchPaths();
+        }
+    } else {
+        const QString seed = tokens.id.isEmpty() ? trimmedName : tokens.id;
+        QString slug = sanitizeThemeId(seed);
+        bool isBuiltin = false;
+        BuiltinThemes::findById(slug, &isBuiltin);
+        if (isBuiltin || (m_themes.contains(slug) && !isCustomFaustTheme(slug))) {
+            slug = QStringLiteral("custom_") + slug;
+        }
+        if (m_themes.contains(slug)) {
+            int suffix = 2;
+            while (m_themes.contains(QStringLiteral("%1_%2").arg(slug).arg(suffix))) {
+                ++suffix;
+            }
+            slug = QStringLiteral("%1_%2").arg(slug).arg(suffix);
+        }
+        id = slug;
+        if (!m_applicationThemeFolder.mkpath(QStringLiteral("."))) {
+            if (outError) {
+                *outError = QStringLiteral("Could not create themes folder '%1'.").arg(m_applicationThemeFolder.absolutePath());
+            }
+            return false;
+        }
+        destFile = m_applicationThemeFolder.filePath(id + QStringLiteral(".json"));
+    }
+
+    saved.id = id;
+    saved.effectMode = saved.defaultEffect;
+
+    const QFileInfo destInfo(destFile);
+    if (!destInfo.dir().mkpath(QStringLiteral("."))) {
+        if (outError) {
+            *outError = QStringLiteral("Could not create folder for '%1'.").arg(destFile);
+        }
+        return false;
+    }
+
+    QFile outFile(destFile);
+    if (!outFile.open(QIODevice::WriteOnly | QIODevice::Truncate)) {
+        if (outError) {
+            *outError = QStringLiteral("Could not write '%1': %2").arg(destFile, outFile.errorString());
+        }
+        return false;
+    }
+
+    const QByteArray payload = QJsonDocument(saved.toJson()).toJson(QJsonDocument::Indented);
+    if (outFile.write(payload) != payload.size()) {
+        if (outError) {
+            *outError = QStringLiteral("Failed to write complete JSON theme to '%1'.").arg(destFile);
+        }
+        return false;
+    }
+    outFile.close();
+
+    const QString canonical = QFileInfo(destFile).canonicalFilePath();
+    m_customThemeFiles.insert(id, canonical.isEmpty() ? destInfo.absoluteFilePath() : canonical);
+
+    if (m_themes.contains(id)) {
+        m_themes[id] = std::make_unique<FaustTheme>(saved, existingSearchPaths);
+    } else {
+        addTheme(std::make_unique<FaustTheme>(saved, existingSearchPaths));
+    }
+
+    if (outThemeId) {
+        *outThemeId = id;
+    }
+    return true;
+}
+
+bool ThemeManager::deleteCustomTheme(const QString& themeId, QString* outError)
+{
+    if (!isCustomFaustTheme(themeId)) {
+        if (outError) {
+            *outError = QStringLiteral("Built-in themes cannot be deleted.");
+        }
+        return false;
+    }
+
+    const QString filePath = m_customThemeFiles.value(themeId);
+    const QFileInfo info(filePath);
+    if (info.exists() && !QFile::remove(filePath)) {
+        if (outError) {
+            *outError = QStringLiteral("Could not delete '%1'.").arg(filePath);
+        }
+        return false;
+    }
+
+    // Clean up an empty dedicated theme subfolder created by importThemeJson
+    QDir parentDir = info.dir();
+    if (parentDir.canonicalPath() != m_applicationThemeFolder.canonicalPath() && parentDir.isEmpty()) {
+        m_applicationThemeFolder.rmdir(parentDir.dirName());
+    }
+
+    const bool wasActive = (m_currentThemeId == themeId);
+    m_customThemeFiles.remove(themeId);
+    m_themeOrder.removeAll(themeId);
+    m_themes.erase(themeId);
+
+    if (wasActive) {
+        QString fallbackId = QStringLiteral("emerald_forge");
+        if (!isValidApplicationTheme(fallbackId)) {
+            fallbackId = m_themeOrder.isEmpty() ? m_defaultStyle : m_themeOrder.first();
+        }
+        if (APPLICATION && APPLICATION->settings()) {
+            APPLICATION->settings()->set(QStringLiteral("ApplicationTheme"), fallbackId);
+        }
+        if (isValidApplicationTheme(fallbackId)) {
+            setApplicationTheme(fallbackId);
+        }
+    }
+
+    return true;
+}
+
 void ThemeManager::applyCustomizationOverrides()
 {
     ITheme* theme = getTheme(m_currentThemeId);
@@ -586,6 +755,9 @@ bool ThemeManager::importThemeJson(const QString& filePath, QString* outThemeId,
     } else {
         addTheme(std::make_unique<FaustTheme>(imported));
     }
+
+    const QString canonicalDest = QFileInfo(destFile).canonicalFilePath();
+    m_customThemeFiles.insert(id, canonicalDest.isEmpty() ? destFile : canonicalDest);
 
     if (outThemeId) {
         *outThemeId = id;
@@ -698,6 +870,7 @@ void ThemeManager::refresh()
 {
     m_themes.clear();
     m_themeOrder.clear();
+    m_customThemeFiles.clear();
     m_icons.clear();
     m_catPacks.clear();
 

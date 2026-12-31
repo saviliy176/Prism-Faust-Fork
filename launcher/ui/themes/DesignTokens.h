@@ -41,7 +41,8 @@ enum class AmbientEffect {
     Embers = 3,
     Starfield = 4,
     Frost = 5,
-    CyberGrid = 6
+    CyberGrid = 6,
+    NewYear = 7
 };
 
 enum class PlayButtonStyle {

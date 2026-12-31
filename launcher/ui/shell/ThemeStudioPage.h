@@ -49,7 +49,10 @@ class ThemeStudioPage : public QWidget {
 
    private:
     void rebuildThemeGrid();
+    void rebuildCustomThemeGrid();
     void rebuildDynamicControls();
+    void openCreateThemeDialog(const DesignTokens* editTokens = nullptr);
+    void confirmDeleteCustomTheme(const QString& themeId, const QString& themeName);
     void importJsonTheme();
     void exportJsonTheme();
     void resetCustomizations();
@@ -68,6 +71,9 @@ class ThemeStudioPage : public QWidget {
     QScrollArea* m_scroll = nullptr;
     QWidget* m_content = nullptr;
     QGridLayout* m_themeGrid = nullptr;
+    QWidget* m_customGridWidget = nullptr;
+    QGridLayout* m_customGrid = nullptr;
+    QWidget* m_customEmptyWidget = nullptr;
 
     QWidget* m_accent1Row = nullptr;
     QWidget* m_accent2Row = nullptr;

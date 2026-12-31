@@ -77,6 +77,7 @@ class AmbientCanvas : public QWidget {
     void paintStarfield(QPainter& p, qreal w, qreal h, qreal intensity);
     void paintFrost(QPainter& p, qreal w, qreal h, qreal intensity);
     void paintCyberGrid(QPainter& p, qreal w, qreal h, qreal intensity);
+    void paintNewYear(QPainter& p, qreal w, qreal h, qreal intensity);
     void ensureFrameCache();
 
     QPixmap m_frameCache;
@@ -102,4 +103,9 @@ class AmbientCanvas : public QWidget {
     qreal m_shootingProgress = -1.0;
     QPointF m_shootingStart;
     QPointF m_shootingDir;
+
+    qreal m_fireworkTimer = 2.8;
+    qreal m_fireworkProgress = 0.35; // initial mid-burst phase so static previews look festive immediately
+    QPointF m_fireworkCenter{ 0.72, 0.24 };
+    int m_fireworkColorIdx = 0;
 };

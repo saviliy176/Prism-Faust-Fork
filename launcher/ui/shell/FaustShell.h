@@ -55,6 +55,7 @@ struct ShellActions {
     std::function<void()> renameSelected;
     std::function<void()> changeGroupSelected;
     std::function<void()> deleteSelected;
+    std::function<void(const QStringList& ids, bool deleteAll)> deleteInstances;
     std::function<void()> refreshInstances;
     std::function<void()> manageAccounts;
     std::function<void()> manageSkins;
@@ -87,6 +88,9 @@ class FaustShell : public QWidget {
     void refreshAccounts();
     void refreshInstanceState();
     void focusSearch();
+    void setLibrarySelectMode(bool enabled);
+    void selectAllInLibrary();
+    void selectFirstInLibrary(int count);
 
    protected:
     void resizeEvent(QResizeEvent* event) override;
