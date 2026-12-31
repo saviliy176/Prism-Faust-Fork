@@ -20,6 +20,7 @@
 #include <QList>
 #include <QPixmap>
 #include <QPointer>
+#include <QSet>
 #include <QWidget>
 
 #include "ui/themes/DesignTokens.h"
@@ -30,6 +31,7 @@ class QLineEdit;
 class QScrollArea;
 class QHBoxLayout;
 class QStackedWidget;
+class CrashDiagnosisCard;
 class HeroPlayButton;
 class HoverGlowCard;
 class MinecraftInstance;
@@ -70,6 +72,8 @@ class HeroStagePage : public QWidget {
    private:
     void rebuildCarousel();
     void updateHeroContent();
+    void updateCrashCard();
+    void updatePresetPills();
     void updatePlayDock();
     void updateActionButtons();
 
@@ -77,6 +81,9 @@ class HeroStagePage : public QWidget {
     QList<QPointer<MinecraftInstance>> m_instances;
     QPointer<MinecraftInstance> m_selected;
     QString m_searchFilter;
+    QSet<QString> m_dismissedCrashIds;
+    QString m_activeCrashLogPath;
+    QString m_lastAnalyzedCrashId;
 
     QString m_accountName;
     QPixmap m_accountFace;
@@ -88,6 +95,9 @@ class HeroStagePage : public QWidget {
     QLineEdit* m_searchEdit = nullptr;
     QWidget* m_newBtn = nullptr;
 
+    // Smart crash diagnosis banner
+    CrashDiagnosisCard* m_crashCard = nullptr;
+
     // Hero area
     QWidget* m_heroSurface = nullptr;
     QStackedWidget* m_heroStack = nullptr;
@@ -97,6 +107,9 @@ class HeroStagePage : public QWidget {
     QLabel* m_heroTitle = nullptr;
     QHBoxLayout* m_chipRow = nullptr;
     QHBoxLayout* m_actionRow = nullptr;
+    QHBoxLayout* m_presetRow = nullptr;
+    QLabel* m_presetLabel = nullptr;
+    QList<QWidget*> m_presetBtns;
     QWidget* m_killPill = nullptr;
 
     // Carousel

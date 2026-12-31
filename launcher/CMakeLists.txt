@@ -896,6 +896,8 @@ SET(LAUNCHER_SOURCES
     ui/motion/HoverGlowCard.h
     ui/motion/SmoothPageHost.cpp
     ui/motion/SmoothPageHost.h
+    ui/motion/FaustAudio.cpp
+    ui/motion/FaustAudio.h
 
     # FaustShell v2
     ui/shell/DwmTitleBar.cpp
@@ -912,6 +914,12 @@ SET(LAUNCHER_SOURCES
     ui/shell/AccountsToolsPages.h
     ui/shell/FaustShell.cpp
     ui/shell/FaustShell.h
+    ui/shell/Skin3DWidget.cpp
+    ui/shell/Skin3DWidget.h
+    ui/shell/CrashDiagnosis.cpp
+    ui/shell/CrashDiagnosis.h
+    ui/shell/JvmPresets.cpp
+    ui/shell/JvmPresets.h
 
     # Processes
     LaunchMode.h
@@ -1330,7 +1338,7 @@ target_link_libraries(Launcher_logic
     Launcher_rainbow
 )
 if(WIN32)
-    target_link_libraries(Launcher_logic dwmapi)
+    target_link_libraries(Launcher_logic dwmapi winmm)
 endif()
 if (TARGET ${Launcher_QT_DBUS})
     target_compile_definitions(Launcher_logic PUBLIC WITH_QTDBUS)

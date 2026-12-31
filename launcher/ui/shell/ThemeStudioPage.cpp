@@ -49,6 +49,7 @@
 
 #include "Application.h"
 #include "settings/SettingsObject.h"
+#include "ui/motion/FaustAudio.h"
 #include "ui/motion/HoverGlowCard.h"
 #include "ui/motion/ToastNotification.h"
 #include "ui/shell/DwmTitleBar.h"
@@ -1788,6 +1789,52 @@ ThemeStudioPage::ThemeStudioPage(QWidget* parent) : QWidget(parent)
             }
         });
 
+        auto* audioRow = new QHBoxLayout;
+        audioRow->setSpacing(12);
+        auto* soundsChk = new QCheckBox(tr("UI Sounds"), styleSection);
+        soundsChk->setObjectName(QStringLiteral("faustUiSoundsChk"));
+        soundsChk->setChecked(FaustAudio::isEnabled());
+        soundsChk->setFixedWidth(132);
+        audioRow->addWidget(soundsChk);
+
+        auto* volLbl = new QLabel(tr("Volume"), styleSection);
+        audioRow->addWidget(volLbl);
+
+        auto* volSlider = new QSlider(Qt::Horizontal, styleSection);
+        volSlider->setObjectName(QStringLiteral("faustUiSoundVolSlider"));
+        volSlider->setRange(0, 100);
+        volSlider->setValue(FaustAudio::volume());
+        volSlider->setEnabled(soundsChk->isChecked());
+        audioRow->addWidget(volSlider, 1);
+
+        auto* volVal = new QLabel(QStringLiteral("%1%").arg(FaustAudio::volume()), styleSection);
+        volVal->setObjectName(QStringLiteral("faustUiSoundVolVal"));
+        volVal->setFixedWidth(48);
+        volVal->setAlignment(Qt::AlignRight | Qt::AlignVCenter);
+        audioRow->addWidget(volVal);
+
+        auto* testSoundBtn = new StudioPill(tr("Test"), false, [] {
+            FaustAudio::play(FaustAudio::Sound::ThemeSwitch);
+        }, styleSection, FaustIcons::Icon::Sparkles, true);
+        audioRow->addWidget(testSoundBtn);
+        styleSection->bodyLayout()->addLayout(audioRow);
+
+        connect(soundsChk, &QCheckBox::toggled, this, [this, volSlider](bool on) {
+            volSlider->setEnabled(on);
+            if (!m_updating) {
+                FaustAudio::setEnabled(on);
+                if (on) {
+                    FaustAudio::play(FaustAudio::Sound::Toggle);
+                }
+            }
+        });
+        connect(volSlider, &QSlider::valueChanged, this, [this, volVal](int val) {
+            volVal->setText(QStringLiteral("%1%").arg(val));
+            if (!m_updating) {
+                FaustAudio::setVolume(val);
+            }
+        });
+
         auto* footerBtns = new QHBoxLayout;
         footerBtns->setSpacing(10);
         footerBtns->addWidget(new StudioPill(tr("Open Classic Settings"), false, [this] { emit openSettingsClicked(); },
@@ -1877,6 +1924,19 @@ void ThemeStudioPage::applyDesignTokens(const DesignTokens& tokens)
     m_showKeycapsChk->setChecked(tokens.showKeycaps);
     m_fontSizeSpin->setValue(tokens.fontSize);
 
+    if (auto* soundsChk = findChild<QCheckBox*>(QStringLiteral("faustUiSoundsChk"))) {
+        const bool enabled = FaustAudio::isEnabled();
+        soundsChk->setChecked(enabled);
+        if (auto* volSlider = findChild<QSlider*>(QStringLiteral("faustUiSoundVolSlider"))) {
+            const int vol = FaustAudio::volume();
+            volSlider->setEnabled(enabled);
+            volSlider->setValue(vol);
+            if (auto* volVal = findChild<QLabel*>(QStringLiteral("faustUiSoundVolVal"))) {
+                volVal->setText(QStringLiteral("%1%").arg(vol));
+            }
+        }
+    }
+
     m_updating = false;
 
     rebuildThemeGrid();
@@ -1910,6 +1970,7 @@ void ThemeStudioPage::rebuildThemeGrid()
         connect(card, &HoverGlowCard::clicked, this, [this, id, name] {
             APPLICATION->settings()->set("ApplicationTheme", id);
             APPLICATION->themeManager()->setApplicationTheme(id);
+            FaustAudio::play(FaustAudio::Sound::ThemeSwitch);
             ToastNotification::showMessage(window(), tr("Theme: %1").arg(name), ToastKind::Info, 2200);
         });
 
@@ -1986,6 +2047,7 @@ void ThemeStudioPage::rebuildCustomThemeGrid()
             APPLICATION->settings()->set("ApplicationTheme", id);
             APPLICATION->settings()->set("UiBackgroundImage", QString());
             APPLICATION->themeManager()->setApplicationTheme(id);
+            FaustAudio::play(FaustAudio::Sound::ThemeSwitch);
             ToastNotification::showMessage(window(), tr("Theme: %1").arg(name), ToastKind::Info, 2200);
         });
 

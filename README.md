@@ -4,10 +4,18 @@ A **vibe-coded** fork of [Prism Launcher](https://github.com/PrismLauncher/Prism
 
 > **Heads up:** This fork was heavily vibe-coded with AI assistance. Expect bold visuals, rapid iteration, and the occasional quirk — PRs and bug reports are welcome.
 
-## What's New in `v12.0.1-faust`
+## What's New in `v12.0.2-faust`
+
+- **Interactive 3D Skin Viewer (`Skin3DWidget`)** — Full software-rendered 3D Minecraft character inside **Accounts** supporting 64×64 & legacy 64×32 skins, Classic & Slim arms, overlay layers, Lambertian lighting, pedestal glow, drag-to-orbit, double-click reset, and a procedural Steve fallback.
+- **Smart Crash Diagnosis Card (`CrashAnalyzer`)** — Automatically inspects the latest crash report or `logs/latest.log` when an instance crashes and shows an actionable card on **Home** with one-click **Boost RAM**, **Open Mods**, **Open Log**, **Copy Report**, and **Dismiss**.
+- **Tactile UI Sound Engine (`FaustAudio`)** — Zero-dependency synthesized 44.1 kHz PCM WAV feedback (tab switch, click, theme chime, launch, warning, delete) via Win32 `winmm`, with an **Enable / Volume / Test** section in **Themes & Effects**.
+- **One-Click JVM Optimization Presets (`JvmPresets`)** — Compact **Performance** bar on **Home** with **Default**, **Balanced**, **Max FPS** (Aikar-style G1GC flags tuned to system RAM), and **Low RAM** presets.
+- **Responsive Action Row Fix** — Wrapped hero instance action pills (`ActionFlowLayout`) so buttons never clip or overlap at compact widths (`1120×700` and smaller).
+
+## Previous Release — `v12.0.1-faust`
 
 - **New Year Magic theme & `New Year` animated effect** — Midnight spruce, champagne gold & festive ruby palette with a draped twinkling fairy-light garland, 6-arm falling crystal snowflakes, rising golden sparkles, and delicate firework starbursts.
-- **Batch Instance Delete & Multi-Select Mode** — Click **Select** in the Library (or **Delete...** / `≡ → Select & Delete Multiple...`) to toggle animated checkboxes on cards, use **Select All / Clear / Delete Selected / Delete All**, and confirm safely in the custom-styled `BatchDeleteDialog` (moves instances to Trash when supported and locks running instances).
+- **Batch Instance Delete & Multi-Select Mode** — Click **Select** in the Library (or **Delete...** / `≡ → Select & Delete Multiple...`) to toggle animated checkboxes on cards, use **Select All / Clear / Delete Selected / Delete All**, and confirm safely in the custom-styled `BatchDeleteDialog`.
 - **Custom Theme Creator** — Click **+ Create Theme** inside **Themes** to design your own themes with a live preview, 8 color pickers, **per-theme custom background image (wallpaper) + dim slider**, effect/intensity, Play button style, corner radius, edit & delete buttons, and full `faust-v2` JSON export/import.
 
 ## What's Different from Prism Launcher
@@ -16,18 +24,22 @@ A **vibe-coded** fork of [Prism Launcher](https://github.com/PrismLauncher/Prism
 - **Giant animated `PLAY` button** — Dual-gradient glow, diagonal hover sheen sweep, click ripple, and live state morphing (`PLAY` → `Launching` → `In Game` + `STOP`).
 - **13 vibrant built-in themes + Custom Theme Creator** — `Emerald Forge`, `Neon Cyber`, `Crimson Nether`, `Amethyst End`, `Solar Gold`, `Arctic Aurora`, `Sakura Drift`, `Ocean Prism`, `Retro Phosphor`, `Daylight Studio`, `Candy Pop`, `Obsidian Electric`, and `New Year Magic`.
 - **Live 60 FPS ambient effects (`AmbientCanvas`)** — `New Year`, `Aurora`, `Voxels`, `Embers`, `Starfield`, `Frost`, `Cyber Grid`, or `None`, with subtle mouse parallax, adjustable intensity, and per-theme wallpapers.
-- **Custom vector icons & native polish** — 46 HiDPI-crisp `QPainterPath` vector icons (`FaustIcons`), Windows 11 DWM title bar tinting, smooth page transitions, toast notifications, and a zero-ghosting opaque live-backdrop scroll viewport.
+- **Custom vector icons & native polish** — 46 HiDPI-crisp `QPainterPath` vector icons (`FaustIcons`), Windows 11 DWM title bar tinting, smooth page transitions, toast notifications, synthesized UI sounds, and a zero-ghosting opaque live-backdrop scroll viewport.
 - **100% Prism underneath** — All core Prism Launcher features stay intact, and you can toggle back to **Classic Prism UI** anytime from the menu (`≡`) or Theme Studio.
 
 ## Screenshots
 
-| Home — New Year Magic (Garland & Fireworks) | Library — Multi-Select & Batch Delete |
+| Accounts — Interactive 3D Skin Viewer | Home — JVM Presets & Action Flow (Neon Cyber) |
 | :---: | :---: |
-| ![Home New Year Magic](screenshots/home_newyear.png) | ![Library Multi-Select](screenshots/library_multiselect.png) |
+| ![Accounts 3D Skin Viewer](screenshots/accounts_3d.png) | ![Home JVM Presets](screenshots/home_presets.png) |
 
-| Theme & Effects Studio — New Year & Custom Creator | Theme Studio (Custom Themes & Effects) |
+| Home — New Year Magic (Garland & Fireworks) | Theme Studio — Style, Motion & UI Sounds |
 | :---: | :---: |
-| ![Theme Studio New Year](screenshots/themes_newyear.png) | ![Theme Studio Scrolled](screenshots/themes_scrolled.png) |
+| ![Home New Year Magic](screenshots/home_newyear.png) | ![Theme Studio UI Sounds](screenshots/themes_sounds.png) |
+
+| Library — Multi-Select & Batch Delete | Theme & Effects Studio — New Year & Custom Creator |
+| :---: | :---: |
+| ![Library Multi-Select](screenshots/library_multiselect.png) | ![Theme Studio New Year](screenshots/themes_newyear.png) |
 
 | Home — Emerald Forge (Voxels) | Library — Neon Cyber (Cyber Grid) |
 | :---: | :---: |

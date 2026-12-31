@@ -30,6 +30,7 @@
 #include "minecraft/auth/AccountList.h"
 #include "minecraft/auth/MinecraftAccount.h"
 #include "ui/motion/AmbientCanvas.h"
+#include "ui/motion/FaustAudio.h"
 #include "ui/motion/SmoothPageHost.h"
 #include "ui/shell/TransparentScrollArea.h"
 #include "ui/shell/AccountsToolsPages.h"
@@ -91,9 +92,11 @@ FaustShell::FaustShell(ShellActions actions, QWidget* parent)
 
     // Nav rail signals
     connect(m_navRail, &FaustNavRail::pageSelected, this, [this](FaustNavRail::Page page) {
+        FaustAudio::play(FaustAudio::Sound::TabSwitch);
         m_pageHost->setCurrentIndex(static_cast<int>(page), true);
     });
     connect(m_navRail, &FaustNavRail::expandToggled, this, [](bool expanded) {
+        FaustAudio::play(FaustAudio::Sound::Click);
         APPLICATION->settings()->set("UiNavExpanded", expanded);
     });
     connect(m_navRail, &FaustNavRail::accountClicked, this, [this] {
@@ -116,6 +119,7 @@ FaustShell::FaustShell(ShellActions actions, QWidget* parent)
 
     // Home page signals
     connect(m_homePage, &HeroStagePage::instanceSelected, this, [this](const QString& id) {
+        FaustAudio::play(FaustAudio::Sound::Click);
         if (m_actions.selectInstance) {
             m_actions.selectInstance(id);
         }
@@ -126,11 +130,13 @@ FaustShell::FaustShell(ShellActions actions, QWidget* parent)
         }
     });
     connect(m_homePage, &HeroStagePage::playClicked, this, [this] {
+        FaustAudio::play(FaustAudio::Sound::Launch);
         if (m_actions.launchSelected) {
             m_actions.launchSelected();
         }
     });
     connect(m_homePage, &HeroStagePage::stopClicked, this, [this] {
+        FaustAudio::play(FaustAudio::Sound::Delete);
         if (m_actions.killSelected) {
             m_actions.killSelected();
         }
@@ -195,6 +201,7 @@ FaustShell::FaustShell(ShellActions actions, QWidget* parent)
 
     // Library signals
     connect(m_libraryPage, &LibraryPage::instanceSelected, this, [this](const QString& id) {
+        FaustAudio::play(FaustAudio::Sound::Click);
         if (m_actions.selectInstance) {
             m_actions.selectInstance(id);
         }
@@ -205,6 +212,7 @@ FaustShell::FaustShell(ShellActions actions, QWidget* parent)
         }
     });
     connect(m_libraryPage, &LibraryPage::instanceQuickPlay, this, [this](const QString& id) {
+        FaustAudio::play(FaustAudio::Sound::Launch);
         if (m_actions.launchById) {
             m_actions.launchById(id);
         }

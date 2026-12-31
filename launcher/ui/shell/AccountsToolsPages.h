@@ -25,6 +25,7 @@ class QLabel;
 class QScrollArea;
 class QGridLayout;
 class QVBoxLayout;
+class Skin3DWidget;
 
 class AccountsPage : public QWidget {
     Q_OBJECT
@@ -45,6 +46,7 @@ class AccountsPage : public QWidget {
 
    private:
     int calculateColumns() const;
+    void refreshShowcase();
 
     DesignTokens m_tokens;
     int m_lastCols = 0;
@@ -52,6 +54,10 @@ class AccountsPage : public QWidget {
     QLabel* m_countPill = nullptr;
     QWidget* m_manageBtn = nullptr;
     QWidget* m_skinsBtn = nullptr;
+    QWidget* m_showcaseCard = nullptr;
+    QLabel* m_showcaseBadge = nullptr;
+    QLabel* m_showcaseType = nullptr;
+    Skin3DWidget* m_skin3D = nullptr;
     QScrollArea* m_scroll = nullptr;
     QWidget* m_container = nullptr;
     QGridLayout* m_grid = nullptr;

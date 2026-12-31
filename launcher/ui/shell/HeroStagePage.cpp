@@ -17,7 +17,11 @@
 
 #include "HeroStagePage.h"
 
+#include <QApplication>
+#include <QClipboard>
 #include <QDateTime>
+#include <QDesktopServices>
+#include <QFileInfo>
 #include <QFontMetrics>
 #include <QHBoxLayout>
 #include <QLabel>
@@ -29,6 +33,7 @@
 #include <QRadialGradient>
 #include <QScrollArea>
 #include <QStackedWidget>
+#include <QUrl>
 #include <QVBoxLayout>
 #include <algorithm>
 #include <functional>
@@ -39,9 +44,13 @@
 #include "launch/LaunchTask.h"
 #include "minecraft/MinecraftInstance.h"
 #include "minecraft/PackProfile.h"
-#include "ui/shell/TransparentScrollArea.h"
+#include "ui/motion/FaustAudio.h"
 #include "ui/motion/HeroPlayButton.h"
 #include "ui/motion/HoverGlowCard.h"
+#include "ui/motion/ToastNotification.h"
+#include "ui/shell/CrashDiagnosis.h"
+#include "ui/shell/JvmPresets.h"
+#include "ui/shell/TransparentScrollArea.h"
 
 namespace {
 
@@ -173,6 +182,17 @@ class PillButton : public QWidget {
         update();
     }
 
+    void setCompact(bool compact)
+    {
+        if (m_compact == compact) {
+            return;
+        }
+        m_compact = compact;
+        setFixedHeight(compact ? 32 : 36);
+        updateWidth();
+        update();
+    }
+
     void setEnabledState(bool enabled)
     {
         m_enabled = enabled;
@@ -259,7 +279,11 @@ class PillButton : public QWidget {
             fg = m_hovered ? m_tokens.textPrimary : m_tokens.textSecondary;
         }
 
-        const QRectF icoRect(14.0, (height() - 15.0) * 0.5, 15.0, 15.0);
+        const qreal padL = m_compact ? 10.0 : 14.0;
+        const qreal iconSz = m_compact ? 14.0 : 15.0;
+        const qreal gap = m_compact ? 5.0 : 7.0;
+        const qreal padR = m_compact ? 11.0 : 18.0;
+        const QRectF icoRect(padL, (height() - iconSz) * 0.5, iconSz, iconSz);
         FaustIcons::render(&p, icoRect, m_icon, fg, 1.85);
 
         QFont f = font();
@@ -270,7 +294,7 @@ class PillButton : public QWidget {
         f.setWeight(m_style == Style::Glass ? QFont::Medium : QFont::DemiBold);
         p.setFont(f);
         p.setPen(fg);
-        p.drawText(QRectF(icoRect.right() + 7.0, 0.0, width() - icoRect.right() - 18.0, height()),
+        p.drawText(QRectF(icoRect.right() + gap, 0.0, width() - icoRect.right() - padR, height()),
                    Qt::AlignLeft | Qt::AlignVCenter, m_text);
     }
 
@@ -283,7 +307,8 @@ class PillButton : public QWidget {
         }
         f.setPixelSize(12);
         f.setWeight(m_style == Style::Glass ? QFont::Medium : QFont::DemiBold);
-        const int w = 14 + 15 + 7 + QFontMetrics(f).horizontalAdvance(m_text) + 16;
+        const int chrome = m_compact ? (10 + 14 + 5 + 11) : (14 + 15 + 7 + 16);
+        const int w = chrome + QFontMetrics(f).horizontalAdvance(m_text);
         setFixedWidth(w);
     }
 
@@ -292,6 +317,224 @@ class PillButton : public QWidget {
     Style m_style;
     std::function<void()> m_onClick;
     DesignTokens m_tokens;
+    bool m_compact = false;
+    bool m_enabled = true;
+    bool m_hovered = false;
+    bool m_pressed = false;
+};
+
+class ActionFlowLayout : public QLayout {
+   public:
+    explicit ActionFlowLayout(int hSpacing = 6, int vSpacing = 6, QWidget* parent = nullptr)
+        : QLayout(parent), m_hSpace(hSpacing), m_vSpace(vSpacing)
+    {
+        setContentsMargins(0, 0, 0, 0);
+    }
+    ~ActionFlowLayout() override
+    {
+        while (QLayoutItem* item = takeAt(0)) {
+            delete item;
+        }
+    }
+
+    void addItem(QLayoutItem* item) override { m_items.append(item); }
+    int count() const override { return static_cast<int>(m_items.size()); }
+    QLayoutItem* itemAt(int index) const override { return m_items.value(index); }
+    QLayoutItem* takeAt(int index) override
+    {
+        return (index >= 0 && index < m_items.size()) ? m_items.takeAt(index) : nullptr;
+    }
+    Qt::Orientations expandingDirections() const override { return {}; }
+    bool hasHeightForWidth() const override { return true; }
+    int heightForWidth(int width) const override { return doLayout(QRect(0, 0, width, 0), true); }
+    void setGeometry(const QRect& rect) override
+    {
+        QLayout::setGeometry(rect);
+        doLayout(rect, false);
+    }
+    QSize sizeHint() const override { return minimumSize(); }
+    QSize minimumSize() const override
+    {
+        QSize size;
+        for (const QLayoutItem* item : m_items) {
+            if (item->widget() && item->widget()->isHidden()) {
+                continue;
+            }
+            size = size.expandedTo(item->minimumSize());
+        }
+        const QMargins m = contentsMargins();
+        return size + QSize(m.left() + m.right(), m.top() + m.bottom());
+    }
+
+   private:
+    int doLayout(const QRect& rect, bool testOnly) const
+    {
+        const QMargins m = contentsMargins();
+        const QRect eff = rect.adjusted(m.left(), m.top(), -m.right(), -m.bottom());
+        int x = eff.x();
+        int y = eff.y();
+        int lineHeight = 0;
+
+        for (QLayoutItem* item : m_items) {
+            if (QWidget* w = item->widget(); w && w->isHidden()) {
+                continue;
+            }
+            const QSize hint = item->sizeHint();
+            int nextX = x + hint.width();
+            if (nextX > eff.right() + 1 && lineHeight > 0) {
+                x = eff.x();
+                y = y + lineHeight + m_vSpace;
+                nextX = x + hint.width();
+                lineHeight = 0;
+            }
+            if (!testOnly) {
+                item->setGeometry(QRect(QPoint(x, y), hint));
+            }
+            x = nextX + m_hSpace;
+            lineHeight = qMax(lineHeight, hint.height());
+        }
+        return y + lineHeight - rect.y() + m.bottom();
+    }
+
+    QList<QLayoutItem*> m_items;
+    int m_hSpace;
+    int m_vSpace;
+};
+
+class PresetChipButton : public QWidget {
+   public:
+    PresetChipButton(JvmPresetId id, const QString& label, std::function<void(JvmPresetId)> onClick, QWidget* parent = nullptr)
+        : QWidget(parent), m_id(id), m_label(label), m_onClick(std::move(onClick))
+    {
+        m_tokens = DesignTokens::current();
+        setCursor(Qt::PointingHandCursor);
+        setMouseTracking(true);
+        setFixedHeight(28);
+        setSizePolicy(QSizePolicy::Fixed, QSizePolicy::Fixed);
+        updateWidth();
+    }
+
+    JvmPresetId presetId() const { return m_id; }
+
+    void setActive(bool active)
+    {
+        if (m_active == active) {
+            return;
+        }
+        m_active = active;
+        update();
+    }
+
+    void setEnabledState(bool enabled)
+    {
+        if (m_enabled == enabled) {
+            return;
+        }
+        m_enabled = enabled;
+        setCursor(enabled ? Qt::PointingHandCursor : Qt::ArrowCursor);
+        update();
+    }
+
+    void applyTokens(const DesignTokens& tokens)
+    {
+        m_tokens = tokens;
+        updateWidth();
+        update();
+    }
+
+   protected:
+    void enterEvent(QEnterEvent* /*event*/) override
+    {
+        m_hovered = true;
+        update();
+    }
+    void leaveEvent(QEvent* /*event*/) override
+    {
+        m_hovered = false;
+        m_pressed = false;
+        update();
+    }
+    void mousePressEvent(QMouseEvent* event) override
+    {
+        if (m_enabled && event->button() == Qt::LeftButton) {
+            m_pressed = true;
+            update();
+            event->accept();
+            return;
+        }
+        QWidget::mousePressEvent(event);
+    }
+    void mouseReleaseEvent(QMouseEvent* event) override
+    {
+        if (m_enabled && m_pressed && event->button() == Qt::LeftButton) {
+            m_pressed = false;
+            const bool inside = rect().contains(event->position().toPoint());
+            update();
+            if (inside && m_onClick) {
+                m_onClick(m_id);
+            }
+            event->accept();
+            return;
+        }
+        m_pressed = false;
+        update();
+        QWidget::mouseReleaseEvent(event);
+    }
+
+    void paintEvent(QPaintEvent* /*event*/) override
+    {
+        QPainter p(this);
+        p.setRenderHint(QPainter::Antialiasing, true);
+
+        const qreal r = qMin(static_cast<qreal>(m_tokens.controlRadius()), height() * 0.5);
+        const QRectF bg = QRectF(rect()).adjusted(0.5, 0.5, -0.5, -0.5);
+        p.setOpacity(m_enabled ? 1.0 : 0.42);
+
+        QColor fg = m_tokens.textSecondary;
+        if (m_active) {
+            QLinearGradient g(bg.topLeft(), bg.bottomRight());
+            g.setColorAt(0.0, m_hovered ? m_tokens.accent.lighter(112) : m_tokens.accent);
+            g.setColorAt(1.0, m_hovered ? m_tokens.accent2.lighter(112) : m_tokens.accent2);
+            p.setBrush(g);
+            p.setPen(QPen(withAlpha(Qt::white, m_hovered ? 135 : 85), 1.0));
+            p.drawRoundedRect(bg, r, r);
+            fg = m_tokens.accentText;
+        } else {
+            p.setBrush(m_pressed ? withAlpha(m_tokens.surfaceHover, 240)
+                                 : (m_hovered ? m_tokens.surfaceHover : withAlpha(m_tokens.surfaceGlass, m_tokens.isDark ? 150 : 195)));
+            p.setPen(QPen(m_hovered ? m_tokens.borderGlow : m_tokens.borderSubtle, 1.0));
+            p.drawRoundedRect(bg, r, r);
+            fg = m_hovered ? m_tokens.textPrimary : m_tokens.textSecondary;
+        }
+
+        QFont f = font();
+        if (!m_tokens.fontFamily.isEmpty()) {
+            f.setFamily(m_tokens.fontFamily);
+        }
+        f.setPixelSize(11);
+        f.setWeight(m_active ? QFont::DemiBold : QFont::Medium);
+        p.setFont(f);
+        p.setPen(fg);
+        p.drawText(bg, Qt::AlignCenter, m_label);
+    }
+
+   private:
+    void updateWidth()
+    {
+        QFont f = font();
+        if (!m_tokens.fontFamily.isEmpty()) {
+            f.setFamily(m_tokens.fontFamily);
+        }
+        f.setPixelSize(11);
+        f.setWeight(QFont::DemiBold);
+        setFixedWidth(12 + QFontMetrics(f).horizontalAdvance(m_label) + 12);
+    }
+
+    JvmPresetId m_id;
+    QString m_label;
+    std::function<void(JvmPresetId)> m_onClick;
+    DesignTokens m_tokens;
+    bool m_active = false;
     bool m_enabled = true;
     bool m_hovered = false;
     bool m_pressed = false;
@@ -685,8 +928,8 @@ HeroStagePage::HeroStagePage(QWidget* parent) : QWidget(parent)
     setAutoFillBackground(false);
 
     auto* root = new QVBoxLayout(this);
-    root->setContentsMargins(28, 18, 28, 20);
-    root->setSpacing(14);
+    root->setContentsMargins(28, 16, 28, 18);
+    root->setSpacing(12);
 
     // 1. Top Utility Strip
     {
@@ -738,14 +981,58 @@ HeroStagePage::HeroStagePage(QWidget* parent) : QWidget(parent)
         root->addLayout(topRow);
     }
 
+    // 1b. Smart Crash Diagnosis Card (hidden when no crash or dismissed)
+    {
+        m_crashCard = new CrashDiagnosisCard(this);
+        m_crashCard->hide();
+        connect(m_crashCard, &CrashDiagnosisCard::openModsClicked, this, [this] { emit modsClicked(); });
+        connect(m_crashCard, &CrashDiagnosisCard::boostRamClicked, this, [this] {
+            if (!m_selected) {
+                return;
+            }
+            int newMaxMb = 0;
+            if (JvmPresets::boostMemory(m_selected.data(), 2048, &newMaxMb)) {
+                FaustAudio::play(FaustAudio::Sound::Success);
+                ToastNotification::showMessage(window(), tr("Memory boosted to %1 MB").arg(newMaxMb), ToastKind::Success, 2600);
+                m_lastAnalyzedCrashId.clear();
+                updatePresetPills();
+                updateCrashCard();
+            } else {
+                FaustAudio::play(FaustAudio::Sound::Warning);
+                ToastNotification::showMessage(window(), tr("Memory is already at the safe maximum"), ToastKind::Warning, 2400);
+            }
+        });
+        connect(m_crashCard, &CrashDiagnosisCard::openLogClicked, this, [this] {
+            if (!m_activeCrashLogPath.isEmpty() && QFileInfo::exists(m_activeCrashLogPath)) {
+                QDesktopServices::openUrl(QUrl::fromLocalFile(m_activeCrashLogPath));
+            } else {
+                emit consoleClicked();
+            }
+        });
+        connect(m_crashCard, &CrashDiagnosisCard::copyReportClicked, this, [this](const QString& text) {
+            if (QClipboard* cb = QApplication::clipboard()) {
+                cb->setText(text);
+            }
+            FaustAudio::play(FaustAudio::Sound::Success);
+            ToastNotification::showMessage(window(), tr("Crash report copied"), ToastKind::Success, 2200);
+        });
+        connect(m_crashCard, &CrashDiagnosisCard::dismissClicked, this, [this] {
+            if (m_selected) {
+                m_dismissedCrashIds.insert(m_selected->id());
+            }
+            m_crashCard->hide();
+        });
+        root->addWidget(m_crashCard);
+    }
+
     // 2. Center Hero Spotlight Stage
     {
         m_heroSurface = new GlassSurfaceFrame(4, false, this);
         m_heroSurface->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Expanding);
-        m_heroSurface->setMinimumHeight(248);
+        m_heroSurface->setMinimumHeight(216);
 
         auto* surfaceLay = new QVBoxLayout(m_heroSurface);
-        surfaceLay->setContentsMargins(32, 24, 32, 24);
+        surfaceLay->setContentsMargins(32, 20, 32, 20);
         surfaceLay->setSpacing(0);
 
         m_heroStack = new QStackedWidget(m_heroSurface);
@@ -762,7 +1049,7 @@ HeroStagePage::HeroStagePage(QWidget* parent) : QWidget(parent)
         contentLay->addWidget(m_artworkBtn, 0, Qt::AlignVCenter);
 
         auto* infoCol = new QVBoxLayout;
-        infoCol->setSpacing(14);
+        infoCol->setSpacing(10);
         infoCol->addStretch(1);
 
         m_heroTitle = new QLabel(m_heroContent);
@@ -775,30 +1062,67 @@ HeroStagePage::HeroStagePage(QWidget* parent) : QWidget(parent)
         infoCol->addLayout(m_chipRow);
 
         m_actionRow = new QHBoxLayout;
-        m_actionRow->setSpacing(8);
+        m_actionRow->setSpacing(0);
         m_actionRow->setContentsMargins(0, 4, 0, 0);
-        m_actionRow->addWidget(new PillButton(FaustIcons::Icon::Mods, tr("Mods"), PillButton::Style::Glass,
-                                              [this] { emit modsClicked(); }, m_heroContent));
-        m_actionRow->addWidget(new PillButton(FaustIcons::Icon::Edit, tr("Edit"), PillButton::Style::Glass,
-                                              [this] { emit editClicked(); }, m_heroContent));
-        m_actionRow->addWidget(new PillButton(FaustIcons::Icon::Folder, tr("Folder"), PillButton::Style::Glass,
-                                              [this] { emit folderClicked(); }, m_heroContent));
-        m_actionRow->addWidget(new PillButton(FaustIcons::Icon::Console, tr("Console"), PillButton::Style::Glass,
-                                              [this] { emit consoleClicked(); }, m_heroContent));
-        m_actionRow->addWidget(new PillButton(FaustIcons::Icon::Copy, tr("Copy"), PillButton::Style::Glass,
-                                              [this] { emit copyClicked(); }, m_heroContent));
-        m_actionRow->addWidget(new PillButton(FaustIcons::Icon::Export, tr("Export"), PillButton::Style::Glass,
-                                              [this] { emit exportClicked(); }, m_heroContent));
-        m_actionRow->addWidget(new PillButton(FaustIcons::Icon::Shortcut, tr("Shortcut"), PillButton::Style::Glass,
-                                              [this] { emit shortcutClicked(); }, m_heroContent));
-        m_actionRow->addWidget(new PillButton(FaustIcons::Icon::Trash, tr("Delete"), PillButton::Style::Glass,
-                                              [this] { emit deleteClicked(); }, m_heroContent));
-        m_killPill = new PillButton(FaustIcons::Icon::Kill, tr("Kill"), PillButton::Style::Danger,
-                                    [this] { emit stopClicked(); }, m_heroContent);
+
+        auto* actionWrap = new QWidget(m_heroContent);
+        actionWrap->setAutoFillBackground(false);
+        actionWrap->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Preferred);
+        auto* flow = new ActionFlowLayout(6, 6, actionWrap);
+        auto addActionPill = [flow, actionWrap](FaustIcons::Icon icon, const QString& label, PillButton::Style style,
+                                                std::function<void()> onClick) {
+            auto* btn = new PillButton(icon, label, style, std::move(onClick), actionWrap);
+            btn->setCompact(true);
+            flow->addWidget(btn);
+            return btn;
+        };
+
+        addActionPill(FaustIcons::Icon::Mods, tr("Mods"), PillButton::Style::Glass, [this] { emit modsClicked(); });
+        addActionPill(FaustIcons::Icon::Edit, tr("Edit"), PillButton::Style::Glass, [this] { emit editClicked(); });
+        addActionPill(FaustIcons::Icon::Folder, tr("Folder"), PillButton::Style::Glass, [this] { emit folderClicked(); });
+        addActionPill(FaustIcons::Icon::Console, tr("Console"), PillButton::Style::Glass, [this] { emit consoleClicked(); });
+        addActionPill(FaustIcons::Icon::Copy, tr("Copy"), PillButton::Style::Glass, [this] { emit copyClicked(); });
+        addActionPill(FaustIcons::Icon::Export, tr("Export"), PillButton::Style::Glass, [this] { emit exportClicked(); });
+        addActionPill(FaustIcons::Icon::Shortcut, tr("Shortcut"), PillButton::Style::Glass, [this] { emit shortcutClicked(); });
+        addActionPill(FaustIcons::Icon::Trash, tr("Delete"), PillButton::Style::Glass, [this] { emit deleteClicked(); });
+        m_killPill = addActionPill(FaustIcons::Icon::Kill, tr("Kill"), PillButton::Style::Danger, [this] { emit stopClicked(); });
         m_killPill->hide();
-        m_actionRow->addWidget(m_killPill);
-        m_actionRow->addStretch(1);
+
+        m_actionRow->addWidget(actionWrap, 1);
         infoCol->addLayout(m_actionRow);
+
+        // Quick JVM Performance Presets Row
+        m_presetRow = new QHBoxLayout;
+        m_presetRow->setSpacing(6);
+        m_presetRow->setContentsMargins(0, 2, 0, 0);
+
+        m_presetLabel = new QLabel(tr("Performance"), m_heroContent);
+        m_presetRow->addWidget(m_presetLabel);
+        m_presetRow->addSpacing(4);
+
+        const double totalRamGb = static_cast<double>(JvmPresets::systemTotalRamMb()) / 1024.0;
+        const QString ramLine = tr("System RAM: %1 GB").arg(QString::number(totalRamGb, 'f', 1));
+        for (const auto& preset : JvmPresets::all()) {
+            auto* chip = new PresetChipButton(
+                preset.id, preset.label,
+                [this](JvmPresetId id) {
+                    if (!m_selected) {
+                        return;
+                    }
+                    QString summary;
+                    if (JvmPresets::applyPreset(m_selected.data(), id, &summary)) {
+                        FaustAudio::play(FaustAudio::Sound::Click);
+                        updatePresetPills();
+                        ToastNotification::showMessage(window(), summary, ToastKind::Success, 2600);
+                    }
+                },
+                m_heroContent);
+            chip->setToolTip(QStringLiteral("%1\n%2").arg(preset.tooltip, ramLine));
+            m_presetRow->addWidget(chip);
+            m_presetBtns.append(chip);
+        }
+        m_presetRow->addStretch(1);
+        infoCol->addLayout(m_presetRow);
 
         infoCol->addStretch(1);
         contentLay->addLayout(infoCol, 1);
@@ -987,9 +1311,34 @@ void HeroStagePage::applyDesignTokens(const DesignTokens& tokens)
     if (auto* kp = dynamic_cast<PillButton*>(m_killPill)) {
         kp->applyTokens(tokens);
     }
-    for (int i = 0; i < m_actionRow->count(); ++i) {
-        if (auto* pb = dynamic_cast<PillButton*>(m_actionRow->itemAt(i)->widget())) {
-            pb->applyTokens(tokens);
+    if (m_actionRow->count() > 0 && m_actionRow->itemAt(0)->widget() && m_actionRow->itemAt(0)->widget()->layout()) {
+        QLayout* flow = m_actionRow->itemAt(0)->widget()->layout();
+        for (int i = 0; i < flow->count(); ++i) {
+            if (auto* pb = dynamic_cast<PillButton*>(flow->itemAt(i)->widget())) {
+                pb->applyTokens(tokens);
+            }
+        }
+        flow->invalidate();
+        flow->activate();
+    }
+
+    if (m_crashCard) {
+        m_crashCard->applyDesignTokens(tokens);
+    }
+
+    if (m_presetLabel) {
+        QFont pf = font();
+        if (!tokens.fontFamily.isEmpty()) {
+            pf.setFamily(tokens.fontFamily);
+        }
+        pf.setPixelSize(11);
+        pf.setWeight(QFont::Medium);
+        m_presetLabel->setFont(pf);
+        m_presetLabel->setStyleSheet(QStringLiteral("color: %1; background: transparent;").arg(tokens.textMuted.name()));
+    }
+    for (QWidget* w : m_presetBtns) {
+        if (auto* chip = dynamic_cast<PresetChipButton*>(w)) {
+            chip->applyTokens(tokens);
         }
     }
 
@@ -1043,6 +1392,8 @@ void HeroStagePage::updateHeroContent()
     if (!m_selected || m_instances.isEmpty()) {
         m_heroStack->setCurrentWidget(m_heroEmpty);
         updateActionButtons();
+        updatePresetPills();
+        updateCrashCard();
         return;
     }
 
@@ -1075,21 +1426,69 @@ void HeroStagePage::updateHeroContent()
     m_chipRow->addStretch(1);
 
     updateActionButtons();
+    updatePresetPills();
+    updateCrashCard();
+}
+
+void HeroStagePage::updateCrashCard()
+{
+    if (!m_crashCard) {
+        return;
+    }
+    if (!m_selected || !m_selected->hasCrashed() || m_dismissedCrashIds.contains(m_selected->id())) {
+        m_activeCrashLogPath.clear();
+        m_lastAnalyzedCrashId.clear();
+        m_crashCard->clearReport();
+        m_crashCard->hide();
+        return;
+    }
+
+    const QString id = m_selected->id();
+    if (m_lastAnalyzedCrashId != id || !m_crashCard->hasReport()) {
+        const CrashReportInfo report = CrashAnalyzer::analyzeInstance(m_selected.data());
+        m_lastAnalyzedCrashId = id;
+        if (report.valid) {
+            m_activeCrashLogPath = report.logPath;
+            m_crashCard->setReport(report);
+            m_crashCard->show();
+        } else {
+            m_activeCrashLogPath.clear();
+            m_crashCard->clearReport();
+            m_crashCard->hide();
+        }
+    }
+}
+
+void HeroStagePage::updatePresetPills()
+{
+    const bool hasSel = (m_selected != nullptr);
+    const JvmPresetId activeId = hasSel ? JvmPresets::detectPreset(m_selected.data()) : JvmPresetId::Default;
+    for (QWidget* w : m_presetBtns) {
+        if (auto* chip = dynamic_cast<PresetChipButton*>(w)) {
+            chip->setEnabledState(hasSel);
+            chip->setActive(hasSel && chip->presetId() == activeId);
+        }
+    }
 }
 
 void HeroStagePage::updateActionButtons()
 {
     const bool hasSel = (m_selected != nullptr);
     const bool running = hasSel && m_selected->isRunning();
-    for (int i = 0; i < m_actionRow->count(); ++i) {
-        if (auto* pb = dynamic_cast<PillButton*>(m_actionRow->itemAt(i)->widget())) {
-            if (pb == m_killPill) {
-                pb->setVisible(running);
-                pb->setEnabledState(running);
-            } else {
-                pb->setEnabledState(hasSel);
+    if (m_actionRow->count() > 0 && m_actionRow->itemAt(0)->widget() && m_actionRow->itemAt(0)->widget()->layout()) {
+        QLayout* flow = m_actionRow->itemAt(0)->widget()->layout();
+        for (int i = 0; i < flow->count(); ++i) {
+            if (auto* pb = dynamic_cast<PillButton*>(flow->itemAt(i)->widget())) {
+                if (pb == m_killPill) {
+                    pb->setVisible(running);
+                    pb->setEnabledState(running);
+                } else {
+                    pb->setEnabledState(hasSel);
+                }
             }
         }
+        flow->invalidate();
+        flow->activate();
     }
 }
 

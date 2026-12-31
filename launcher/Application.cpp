@@ -677,6 +677,8 @@ Application::Application(int& argc, char** argv) : QApplication(argc, argv)
         m_settings->registerSetting("UiBackgroundDim", 45);
         m_settings->registerSetting("UiNavExpanded", false);
         m_settings->registerSetting("UiLegacyMode", false);
+        m_settings->registerSetting("UiSoundsEnabled", true);
+        m_settings->registerSetting("UiSoundVolume", 45);
 
         // Remembered state
         m_settings->registerSetting("LastUsedGroupForNewInstance", QString());

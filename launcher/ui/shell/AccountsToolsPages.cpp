@@ -25,6 +25,7 @@
 #include <QMouseEvent>
 #include <QPainter>
 #include <QPainterPath>
+#include <QRadialGradient>
 #include <QScrollArea>
 #include <QVBoxLayout>
 #include <algorithm>
@@ -33,9 +34,11 @@
 #include "Application.h"
 #include "minecraft/auth/AccountList.h"
 #include "minecraft/auth/MinecraftAccount.h"
-#include "ui/shell/TransparentScrollArea.h"
+#include "ui/motion/FaustAudio.h"
 #include "ui/motion/HoverGlowCard.h"
 #include "ui/motion/ToastNotification.h"
+#include "ui/shell/Skin3DWidget.h"
+#include "ui/shell/TransparentScrollArea.h"
 #include "ui/themes/FaustIcons.h"
 
 namespace {
@@ -254,6 +257,75 @@ class ToolTileBody : public QWidget {
     DesignTokens m_tokens;
 };
 
+class SkinShowcaseCard : public QWidget {
+   public:
+    explicit SkinShowcaseCard(QWidget* parent = nullptr) : QWidget(parent)
+    {
+        m_tokens = DesignTokens::current();
+        setAutoFillBackground(false);
+        setFixedWidth(290);
+        setMinimumHeight(424);
+        setSizePolicy(QSizePolicy::Fixed, QSizePolicy::Expanding);
+    }
+
+    void applyTokens(const DesignTokens& tokens)
+    {
+        m_tokens = tokens;
+        update();
+    }
+
+   protected:
+    void paintEvent(QPaintEvent* /*event*/) override
+    {
+        QPainter p(this);
+        p.setRenderHint(QPainter::Antialiasing, true);
+
+        const qreal r = static_cast<qreal>(m_tokens.baseRadius == 0 ? 0 : qBound(12, m_tokens.cardRadius() + 4, 24));
+        const QRectF bg = QRectF(rect()).adjusted(0.5, 0.5, -0.5, -0.5);
+
+        QColor glass = m_tokens.surfaceGlass;
+        if (glass.alpha() < 165) {
+            glass.setAlpha(m_tokens.isDark ? 185 : 220);
+        }
+
+        QPainterPath clip;
+        clip.addRoundedRect(bg, r, r);
+
+        p.save();
+        p.setClipPath(clip);
+        p.fillRect(bg, glass);
+
+        // Soft ambient studio glow behind the 3D character
+        QRadialGradient topAura(QPointF(bg.center().x(), bg.top() + bg.height() * 0.42), bg.width() * 0.72);
+        topAura.setColorAt(0.0, withAlpha(m_tokens.accent, m_tokens.isDark ? 52 : 28));
+        topAura.setColorAt(0.55, withAlpha(m_tokens.accent2, m_tokens.isDark ? 24 : 14));
+        topAura.setColorAt(1.0, Qt::transparent);
+        p.fillRect(bg, topAura);
+        p.restore();
+
+        // Frosted accent rim
+        QLinearGradient rim(bg.topLeft(), bg.bottomRight());
+        rim.setColorAt(0.0, withAlpha(m_tokens.accent, m_tokens.isDark ? 125 : 95));
+        rim.setColorAt(0.5, m_tokens.borderSubtle);
+        rim.setColorAt(1.0, withAlpha(m_tokens.accent2, m_tokens.isDark ? 125 : 95));
+        p.setBrush(Qt::NoBrush);
+        p.setPen(QPen(QBrush(rim), 1.1));
+        p.drawRoundedRect(bg, r, r);
+
+        // Crisp top specular highlight line
+        QLinearGradient topEdge(bg.topLeft(), bg.topRight());
+        topEdge.setColorAt(0.0, Qt::transparent);
+        topEdge.setColorAt(0.3, withAlpha(m_tokens.accent, 145));
+        topEdge.setColorAt(0.7, withAlpha(m_tokens.accent2, 145));
+        topEdge.setColorAt(1.0, Qt::transparent);
+        p.setPen(QPen(QBrush(topEdge), 1.4));
+        p.drawLine(QPointF(bg.left() + r, bg.top() + 0.5), QPointF(bg.right() - r, bg.top() + 0.5));
+    }
+
+   private:
+    DesignTokens m_tokens;
+};
+
 void clearLayout(QLayout* lay)
 {
     if (!lay) {
@@ -303,6 +375,43 @@ AccountsPage::AccountsPage(QWidget* parent) : QWidget(parent)
 
     root->addLayout(header);
 
+    auto* split = new QHBoxLayout;
+    split->setContentsMargins(0, 0, 0, 0);
+    split->setSpacing(18);
+
+    // Left: Glowing frosted 3D Character Showcase Card (~290px fixed width)
+    auto* showcase = new SkinShowcaseCard(this);
+    m_showcaseCard = showcase;
+    auto* showcaseLay = new QVBoxLayout(showcase);
+    showcaseLay->setContentsMargins(14, 14, 14, 12);
+    showcaseLay->setSpacing(8);
+
+    auto* showcaseTop = new QHBoxLayout;
+    showcaseTop->setSpacing(8);
+
+    m_showcaseBadge = new QLabel(tr("Active Skin"), showcase);
+    m_showcaseBadge->setFixedHeight(22);
+    m_showcaseBadge->setAlignment(Qt::AlignCenter);
+    showcaseTop->addWidget(m_showcaseBadge);
+
+    showcaseTop->addStretch(1);
+
+    m_showcaseType = new QLabel(tr("3D Preview"), showcase);
+    m_showcaseType->setFixedHeight(22);
+    m_showcaseType->setAlignment(Qt::AlignCenter);
+    showcaseTop->addWidget(m_showcaseType);
+
+    showcaseLay->addLayout(showcaseTop);
+
+    m_skin3D = new Skin3DWidget(showcase);
+    m_skin3D->setMinimumHeight(380);
+    m_skin3D->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Expanding);
+    m_skin3D->setAutoRotate(true);
+    showcaseLay->addWidget(m_skin3D, 1);
+
+    split->addWidget(showcase, 0);
+
+    // Right: Fluid scrollable grid of account cards
     m_scroll = new TransparentScrollArea(this);
     m_scroll->setWidgetResizable(true);
     m_scroll->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
@@ -316,7 +425,9 @@ AccountsPage::AccountsPage(QWidget* parent) : QWidget(parent)
     m_grid->setAlignment(Qt::AlignTop | Qt::AlignLeft);
 
     m_scroll->setWidget(m_container);
-    root->addWidget(m_scroll, 1);
+    split->addWidget(m_scroll, 1);
+
+    root->addLayout(split, 1);
 
     applyDesignTokens(m_tokens);
 }
@@ -335,7 +446,8 @@ void AccountsPage::resizeEvent(QResizeEvent* event)
 int AccountsPage::calculateColumns() const
 {
     constexpr int cardW = 308;
-    const int avail = qMax(cardW, width() - 68);
+    constexpr int showcaseReserve = 290 + 18;
+    const int avail = qMax(cardW, width() - 68 - showcaseReserve);
     return qMax(1, (avail + 14) / (cardW + 14));
 }
 
@@ -364,12 +476,67 @@ void AccountsPage::applyDesignTokens(const DesignTokens& tokens)
     if (auto* mb = dynamic_cast<HubActionBtn*>(m_manageBtn)) {
         mb->applyTokens(tokens);
     }
+    if (auto* sc = dynamic_cast<SkinShowcaseCard*>(m_showcaseCard)) {
+        sc->applyTokens(tokens);
+    }
+    if (m_showcaseBadge) {
+        m_showcaseBadge->setStyleSheet(
+            QStringLiteral(
+                "QLabel { background-color: %1; color: %2; border: 1px solid %3; "
+                "border-radius: 11px; padding: 0px 9px; font-size: 10px; font-weight: 600; }")
+                .arg(withAlpha(tokens.accent, tokens.isDark ? 48 : 28).name(QColor::HexArgb),
+                     tokens.isDark ? tokens.textPrimary.name() : tokens.accent.darker(150).name(),
+                     withAlpha(tokens.accent, 115).name(QColor::HexArgb)));
+    }
+    if (m_showcaseType) {
+        m_showcaseType->setStyleSheet(
+            QStringLiteral(
+                "QLabel { color: %1; background: transparent; font-size: 10px; font-weight: 500; padding: 0px 4px; }")
+                .arg(tokens.textMuted.name()));
+    }
+    if (m_skin3D) {
+        m_skin3D->applyDesignTokens(tokens);
+    }
 
     refreshAccounts();
 }
 
+void AccountsPage::refreshShowcase()
+{
+    if (!m_skin3D) {
+        return;
+    }
+    auto* accounts = APPLICATION->accounts();
+    const MinecraftAccountPtr defaultAcc = accounts ? accounts->defaultAccount() : MinecraftAccountPtr();
+    if (defaultAcc) {
+        const auto* data = defaultAcc->accountData();
+        const QByteArray skinBytes = data ? data->minecraftProfile.skin.data : QByteArray();
+        const bool slimArms = data && (data->minecraftProfile.skin.variant.compare(QStringLiteral("SLIM"), Qt::CaseInsensitive) == 0);
+        m_skin3D->setSkinData(skinBytes, slimArms);
+        m_skin3D->setPlayerName(defaultAcc->displayName());
+        if (m_showcaseType) {
+            const QString modelLabel = slimArms ? tr("Slim") : tr("Classic");
+            const QString typeLabel = (defaultAcc->accountType() == AccountType::MSA) ? tr("Microsoft") : tr("Offline");
+            m_showcaseType->setText(QStringLiteral("%1 · %2").arg(typeLabel, modelLabel));
+        }
+        if (m_showcaseBadge) {
+            m_showcaseBadge->setText(defaultAcc->isInUse() ? tr("In Game") : tr("Active"));
+        }
+    } else {
+        m_skin3D->setSkinData(QByteArray(), false);
+        m_skin3D->setPlayerName(tr("No Account"));
+        if (m_showcaseBadge) {
+            m_showcaseBadge->setText(tr("Preview"));
+        }
+        if (m_showcaseType) {
+            m_showcaseType->setText(tr("Classic"));
+        }
+    }
+}
+
 void AccountsPage::refreshAccounts()
 {
+    refreshShowcase();
     clearLayout(m_grid);
     auto* accounts = APPLICATION->accounts();
     if (!accounts) {
@@ -445,6 +612,7 @@ void AccountsPage::refreshAccounts()
 
         connect(card, &HoverGlowCard::clicked, this, [this, acc] {
             APPLICATION->accounts()->setDefaultAccount(acc);
+            FaustAudio::play(FaustAudio::Sound::Click);
             ToastNotification::showMessage(window(), tr("Active account: %1").arg(acc->displayName()), ToastKind::Success, 2200);
             refreshAccounts();
         });

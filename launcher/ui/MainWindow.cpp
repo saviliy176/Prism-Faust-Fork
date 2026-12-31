@@ -125,6 +125,7 @@
 #include "ui/instanceview/InstanceDelegate.h"
 #include "ui/instanceview/InstanceProxyModel.h"
 #include "ui/instanceview/InstanceView.h"
+#include "ui/motion/FaustAudio.h"
 #include "ui/motion/ThemeCrossfadeOverlay.h"
 #include "ui/motion/ToastNotification.h"
 #include "ui/shell/DwmTitleBar.h"
@@ -1001,11 +1002,14 @@ void showBatchDeleteDialog(QWidget* parent,
     }
 
     if (deletedCount > 0 && skippedCount == 0) {
+        FaustAudio::play(FaustAudio::Sound::Delete);
         ToastNotification::showMessage(parent, QObject::tr("Deleted %n instance(s)", "", deletedCount), ToastKind::Success, 2800);
     } else if (deletedCount > 0 && skippedCount > 0) {
+        FaustAudio::play(FaustAudio::Sound::Delete);
         ToastNotification::showMessage(
             parent, QObject::tr("Deleted %1 instance(s), skipped %2").arg(deletedCount).arg(skippedCount), ToastKind::Warning, 3200);
     } else if (skippedCount > 0) {
+        FaustAudio::play(FaustAudio::Sound::Warning);
         ToastNotification::showMessage(
             parent, QObject::tr("Skipped %n running or linked instance(s)", "", skippedCount), ToastKind::Warning, 3000);
     }
@@ -3326,17 +3330,21 @@ void MainWindow::maybeRunPreviewCapture()
         steps->append(CaptureStep{ delayMs, std::move(fn) });
     };
 
-    addStep(450, [this, saveShot, applyTempTheme] {
+    addStep(420, [this, saveShot, applyTempTheme] {
         saveShot(QStringLiteral("home_emerald.png"));
         applyTempTheme(QStringLiteral("neon_cyber"));
+        m_shell->setActivePage(FaustNavRail::Page::Home, false);
+    });
+    addStep(380, [this, saveShot] {
+        saveShot(QStringLiteral("home_presets.png"));
         m_shell->setActivePage(FaustNavRail::Page::Library, false);
     });
-    addStep(380, [this, saveShot, applyTempTheme] {
+    addStep(360, [this, saveShot, applyTempTheme] {
         saveShot(QStringLiteral("library_cyber.png"));
         applyTempTheme(QStringLiteral("crimson_nether"));
         m_shell->setActivePage(FaustNavRail::Page::Themes, false);
     });
-    addStep(380, [this, saveShot, applyTempTheme] {
+    addStep(360, [this, saveShot, applyTempTheme] {
         saveShot(QStringLiteral("themes_crimson.png"));
         const auto scrolls = m_shell->findChildren<QScrollArea*>();
         for (QScrollArea* s : scrolls) {
@@ -3348,6 +3356,10 @@ void MainWindow::maybeRunPreviewCapture()
                     this->repaint();
                 }
                 saveShot(QStringLiteral("themes_scrolled.png"));
+                vb->setValue(vb->maximum());
+                QApplication::processEvents();
+                this->repaint();
+                saveShot(QStringLiteral("themes_sounds.png"));
                 vb->setValue(0);
                 break;
             }
@@ -3355,18 +3367,22 @@ void MainWindow::maybeRunPreviewCapture()
         applyTempTheme(QStringLiteral("amethyst_end"));
         m_shell->setActivePage(FaustNavRail::Page::Home, false);
     });
-    addStep(420, [this, saveShot, applyTempTheme] {
+    addStep(380, [this, saveShot, applyTempTheme] {
         saveShot(QStringLiteral("home_amethyst.png"));
         applyTempTheme(QStringLiteral("daylight_studio"));
         m_shell->setActivePage(FaustNavRail::Page::Home, false);
     });
-    addStep(420, [this, saveShot, applyTempTheme] {
+    addStep(380, [this, saveShot, applyTempTheme] {
         saveShot(QStringLiteral("home_daylight.png"));
         applyTempTheme(QStringLiteral("winter_new_year"));
         m_shell->setActivePage(FaustNavRail::Page::Home, false);
     });
-    addStep(420, [this, saveShot, applyTempTheme] {
+    addStep(380, [this, saveShot] {
         saveShot(QStringLiteral("home_newyear.png"));
+        m_shell->setActivePage(FaustNavRail::Page::Accounts, false);
+    });
+    addStep(460, [this, saveShot] {
+        saveShot(QStringLiteral("accounts_3d.png"));
         m_shell->setActivePage(FaustNavRail::Page::Themes, false);
     });
     addStep(380, [this, saveShot] {
