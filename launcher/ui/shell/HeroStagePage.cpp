@@ -820,7 +820,8 @@ HeroStagePage::HeroStagePage(QWidget* parent) : QWidget(parent)
         emptySub->setObjectName(QStringLiteral("heroEmptySub"));
         emptySub->setAlignment(Qt::AlignCenter);
         emptySub->setWordWrap(true);
-        emptySub->setMaximumWidth(520);
+        emptySub->setMinimumHeight(44);
+        emptySub->setMaximumWidth(600);
         emptyLay->addWidget(emptySub, 0, Qt::AlignHCenter);
 
         m_emptyCreateBtn = new PillButton(FaustIcons::Icon::Sparkles, tr("Create Your First Instance"), PillButton::Style::Gradient,

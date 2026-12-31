@@ -28,6 +28,7 @@
 #include <algorithm>
 #include <array>
 
+#include "BuildConfig.h"
 #include "ui/motion/MotionSystem.h"
 #include "ui/themes/FaustIcons.h"
 
@@ -357,9 +358,9 @@ void FaustNavRail::paintEvent(QPaintEvent* /*event*/)
 
     // Brand Mark & Wordmark
     {
-        const qreal markSize = wide ? 34.0 : 32.0;
+        const qreal markSize = wide ? 34.0 : 30.0;
         const QRectF markRect = wide ? QRectF(16.0, 22.0, markSize, markSize)
-                                     : QRectF((w - markSize) * 0.5, 16.0, markSize, markSize);
+                                     : QRectF((w - markSize) * 0.5, 13.0, markSize, markSize);
         QRadialGradient markGlow(markRect.center(), markSize * 0.95);
         markGlow.setColorAt(0.0, withAlpha(m_tokens.accent, 65));
         markGlow.setColorAt(0.55, withAlpha(m_tokens.accent2, 24));
@@ -370,6 +371,7 @@ void FaustNavRail::paintEvent(QPaintEvent* /*event*/)
 
         FaustIcons::renderBrandMark(&p, markRect, m_tokens.accent, m_tokens.accent2);
 
+        const QString versionLabel = QStringLiteral("v") + BuildConfig.printableVersionString();
         if (wide) {
             QFont brandFont = font();
             if (!m_tokens.fontFamily.isEmpty()) {
@@ -389,7 +391,18 @@ void FaustNavRail::paintEvent(QPaintEvent* /*event*/)
             p.setFont(subFont);
             p.setPen(m_tokens.textMuted);
             p.drawText(QRectF(markRect.right() + 10.0, markRect.top() + 18.0, w - markRect.right() - 52.0, 14.0),
-                       Qt::AlignLeft | Qt::AlignVCenter, QStringLiteral("Launcher"));
+                       Qt::AlignLeft | Qt::AlignVCenter, versionLabel);
+        } else {
+            QFont verFont = font();
+            if (!m_tokens.fontFamily.isEmpty()) {
+                verFont.setFamily(m_tokens.fontFamily);
+            }
+            verFont.setPixelSize(9);
+            verFont.setWeight(QFont::DemiBold);
+            p.setFont(verFont);
+            p.setPen(m_tokens.textMuted);
+            p.drawText(QRectF(2.0, markRect.bottom() + 2.0, w - 4.0, 13.0),
+                       Qt::AlignHCenter | Qt::AlignVCenter, versionLabel);
         }
     }
 
