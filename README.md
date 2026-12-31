@@ -18,3 +18,34 @@ A **vibe-coded** fork of [Prism Launcher](https://github.com/PrismLauncher/Prism
 
 Based on [Prism Launcher](https://github.com/PrismLauncher/PrismLauncher) (and MultiMC / PolyMC contributors).  
 Licensed under **GPL-3.0-only** — see the original `LICENSE` file for details.
+
+## Screenshots
+
+| Home — Emerald Forge (Voxels) | Library — Neon Cyber (Cyber Grid) |
+| :---: | :---: |
+| ![Home Emerald Forge](screenshots/home_emerald.png) | ![Library Neon Cyber](screenshots/library_cyber.png) |
+
+| Theme & Effects Studio — Crimson Nether | Home — Amethyst End (Starfield) |
+| :---: | :---: |
+| ![Theme Studio Crimson Nether](screenshots/themes_crimson.png) | ![Home Amethyst End](screenshots/home_amethyst.png) |
+
+| Theme Studio (Scrolled) | Home — Daylight Studio (Light) |
+| :---: | :---: |
+| ![Theme Studio Scrolled](screenshots/themes_scrolled.png) | ![Home Daylight Studio](screenshots/home_daylight.png) |
+
+## Download
+
+Grab the latest Windows x64 archive from [**Releases**](https://github.com/saviliy176/Prism-Faust-Fork/releases), extract it anywhere, and run `Launch PrismForkByFaust.bat` (or `app/PrismForkByFaust.exe`).
+
+> Keep the entire `app/` folder together next to the executable (Qt DLLs, plugins, and `jars/` are required).
+
+## Building from Source
+
+`ash
+git clone --recursive https://github.com/saviliy176/Prism-Faust-Fork.git
+cd Prism-Faust-Fork
+`
+
+Build requirements follow upstream Prism Launcher 12.0.0 (Qt 6.8+, CMake 3.25+, Ninja, MSVC/vcpkg on Windows, JDK 17 for `jars/`). See [README.upstream.md](README.upstream.md) for upstream links and build docs.
+
+For the full GPL-3.0-only license text, see [LICENSE](LICENSE) and [COPYING.md](COPYING.md).
