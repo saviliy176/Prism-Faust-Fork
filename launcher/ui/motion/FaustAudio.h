@@ -16,25 +16,75 @@
  */
 
 #pragma once
+
+#include <QList>
+#include <QString>
 #include <QtGlobal>
 
 namespace FaustAudio {
 
 enum class Sound {
-    Click,       // crisp soft tactile pop (~35ms)
-    Toggle,      // subtle double-pip (~55ms)
-    TabSwitch,   // airy soft whoosh-click (~65ms)
-    ThemeSwitch, // warm gentle two-note chime (~220ms)
-    Launch,      // uplifting crisp three-note chord (~360ms)
-    Success,     // clean bright confirm ping (~180ms)
-    Warning,     // calm low muted double-tone (~200ms)
-    Delete       // soft muffled thud (~140ms)
+    Click = 0,
+    Toggle = 1,
+    TabSwitch = 2,
+    ThemeSwitch = 3,
+    Launch = 4,
+    Success = 5,
+    Warning = 6,
+    Delete = 7
 };
+
+constexpr int kSoundCount = 8;
+
+struct PackInfo {
+    QString id;
+    QString label;
+    QString description;
+};
+
+struct EventInfo {
+    Sound sound;
+    QString key;
+    QString label;
+    bool defaultEnabled;
+};
+
+const QList<PackInfo>& packs();
+const QList<EventInfo>& events();
 
 bool isEnabled();
 void setEnabled(bool enabled);
-int volume(); // 0..100
-void setVolume(int vol);
-void play(Sound sound);
 
-} // namespace FaustAudio
+int volume();  // 0..100 (perceptual dB curve)
+void setVolume(int vol);
+
+QString packId();
+void setPackId(const QString& id);
+
+int pitchSemitones();  // -12..+12
+void setPitchSemitones(int semitones);
+
+int warmth();  // 0..100 (soft/dark <-> open/crisp)
+void setWarmth(int value);
+
+int reverb();  // 0..100 (dry <-> airy stereo room)
+void setReverb(int value);
+
+bool isEventEnabled(Sound sound);
+void setEventEnabled(Sound sound, bool enabled);
+
+int eventVolume(Sound sound);  // 0..150%
+void setEventVolume(Sound sound, int percent);
+
+QString customSoundPath(Sound sound);
+void setCustomSoundPath(Sound sound, const QString& path);
+
+void resetDefaults();
+
+void play(Sound sound);
+/// Plays regardless of the event's individual mute toggle (used by Sound Studio preview buttons).
+void playPreview(Sound sound);
+/// Cleanly stops audio worker before process teardown.
+void shutdown();
+
+}  // namespace FaustAudio

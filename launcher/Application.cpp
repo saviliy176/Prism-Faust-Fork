@@ -678,7 +678,35 @@ Application::Application(int& argc, char** argv) : QApplication(argc, argv)
         m_settings->registerSetting("UiNavExpanded", false);
         m_settings->registerSetting("UiLegacyMode", false);
         m_settings->registerSetting("UiSoundsEnabled", true);
-        m_settings->registerSetting("UiSoundVolume", 45);
+        m_settings->registerSetting("UiSoundVolume", 35);
+        m_settings->registerSetting("UiSoundPack", QString("matte_glass"));
+        m_settings->registerSetting("UiSoundPitch", 0);
+        m_settings->registerSetting("UiSoundWarmth", 60);
+        m_settings->registerSetting("UiSoundReverb", 30);
+        m_settings->registerSetting("UiSoundEvent_Click", false);
+        m_settings->registerSetting("UiSoundEvent_Toggle", true);
+        m_settings->registerSetting("UiSoundEvent_TabSwitch", false);
+        m_settings->registerSetting("UiSoundEvent_ThemeSwitch", true);
+        m_settings->registerSetting("UiSoundEvent_Launch", true);
+        m_settings->registerSetting("UiSoundEvent_Success", true);
+        m_settings->registerSetting("UiSoundEvent_Warning", true);
+        m_settings->registerSetting("UiSoundEvent_Delete", true);
+        m_settings->registerSetting("UiSoundGain_Click", 100);
+        m_settings->registerSetting("UiSoundGain_Toggle", 100);
+        m_settings->registerSetting("UiSoundGain_TabSwitch", 100);
+        m_settings->registerSetting("UiSoundGain_ThemeSwitch", 100);
+        m_settings->registerSetting("UiSoundGain_Launch", 100);
+        m_settings->registerSetting("UiSoundGain_Success", 100);
+        m_settings->registerSetting("UiSoundGain_Warning", 100);
+        m_settings->registerSetting("UiSoundGain_Delete", 100);
+        m_settings->registerSetting("UiSoundCustom_Click", QString());
+        m_settings->registerSetting("UiSoundCustom_Toggle", QString());
+        m_settings->registerSetting("UiSoundCustom_TabSwitch", QString());
+        m_settings->registerSetting("UiSoundCustom_ThemeSwitch", QString());
+        m_settings->registerSetting("UiSoundCustom_Launch", QString());
+        m_settings->registerSetting("UiSoundCustom_Success", QString());
+        m_settings->registerSetting("UiSoundCustom_Warning", QString());
+        m_settings->registerSetting("UiSoundCustom_Delete", QString());
 
         // Remembered state
         m_settings->registerSetting("LastUsedGroupForNewInstance", QString());

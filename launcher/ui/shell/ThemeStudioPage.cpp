@@ -41,6 +41,7 @@
 #include <QScreen>
 #include <QScrollArea>
 #include <QSlider>
+#include <QTimer>
 #include <QSpinBox>
 #include <QVBoxLayout>
 #include <algorithm>
@@ -329,6 +330,18 @@ class StudioPill : public QWidget {
     void setTokens(const DesignTokens& tokens)
     {
         m_tokens = tokens;
+        update();
+    }
+
+    void setState(const QString& text, bool active)
+    {
+        m_text = text;
+        m_active = active;
+        QFont f = font();
+        f.setPixelSize(12);
+        f.setWeight(active ? QFont::DemiBold : QFont::Medium);
+        const int icoW = m_showIcon ? 20 : 0;
+        setFixedWidth(14 + icoW + QFontMetrics(f).horizontalAdvance(text) + 14);
         update();
     }
 
@@ -1789,52 +1802,6 @@ ThemeStudioPage::ThemeStudioPage(QWidget* parent) : QWidget(parent)
             }
         });
 
-        auto* audioRow = new QHBoxLayout;
-        audioRow->setSpacing(12);
-        auto* soundsChk = new QCheckBox(tr("UI Sounds"), styleSection);
-        soundsChk->setObjectName(QStringLiteral("faustUiSoundsChk"));
-        soundsChk->setChecked(FaustAudio::isEnabled());
-        soundsChk->setFixedWidth(132);
-        audioRow->addWidget(soundsChk);
-
-        auto* volLbl = new QLabel(tr("Volume"), styleSection);
-        audioRow->addWidget(volLbl);
-
-        auto* volSlider = new QSlider(Qt::Horizontal, styleSection);
-        volSlider->setObjectName(QStringLiteral("faustUiSoundVolSlider"));
-        volSlider->setRange(0, 100);
-        volSlider->setValue(FaustAudio::volume());
-        volSlider->setEnabled(soundsChk->isChecked());
-        audioRow->addWidget(volSlider, 1);
-
-        auto* volVal = new QLabel(QStringLiteral("%1%").arg(FaustAudio::volume()), styleSection);
-        volVal->setObjectName(QStringLiteral("faustUiSoundVolVal"));
-        volVal->setFixedWidth(48);
-        volVal->setAlignment(Qt::AlignRight | Qt::AlignVCenter);
-        audioRow->addWidget(volVal);
-
-        auto* testSoundBtn = new StudioPill(tr("Test"), false, [] {
-            FaustAudio::play(FaustAudio::Sound::ThemeSwitch);
-        }, styleSection, FaustIcons::Icon::Sparkles, true);
-        audioRow->addWidget(testSoundBtn);
-        styleSection->bodyLayout()->addLayout(audioRow);
-
-        connect(soundsChk, &QCheckBox::toggled, this, [this, volSlider](bool on) {
-            volSlider->setEnabled(on);
-            if (!m_updating) {
-                FaustAudio::setEnabled(on);
-                if (on) {
-                    FaustAudio::play(FaustAudio::Sound::Toggle);
-                }
-            }
-        });
-        connect(volSlider, &QSlider::valueChanged, this, [this, volVal](int val) {
-            volVal->setText(QStringLiteral("%1%").arg(val));
-            if (!m_updating) {
-                FaustAudio::setVolume(val);
-            }
-        });
-
         auto* footerBtns = new QHBoxLayout;
         footerBtns->setSpacing(10);
         footerBtns->addWidget(new StudioPill(tr("Open Classic Settings"), false, [this] { emit openSettingsClicked(); },
@@ -1845,6 +1812,235 @@ ThemeStudioPage::ThemeStudioPage(QWidget* parent) : QWidget(parent)
         styleSection->bodyLayout()->addLayout(footerBtns);
     }
     contentLay->addWidget(styleSection);
+
+    // 6. Dedicated Sound Studio (stereo polyphonic synth + per-event mixer + custom WAV)
+    auto* soundSection = new StudioSectionPanel(tr("Sound Studio"), FaustIcons::Icon::Sliders, m_content);
+    soundSection->setObjectName(QStringLiteral("faustSoundStudioSection"));
+    m_sectionPanels.append(soundSection);
+    {
+        auto* body = soundSection->bodyLayout();
+
+        auto* masterRow = new QHBoxLayout;
+        masterRow->setSpacing(12);
+        auto* soundsChk = new QCheckBox(tr("Enable UI Sounds"), soundSection);
+        soundsChk->setObjectName(QStringLiteral("faustUiSoundsChk"));
+        soundsChk->setChecked(FaustAudio::isEnabled());
+        masterRow->addWidget(soundsChk);
+        masterRow->addStretch(1);
+
+        auto* previewAllBtn = new StudioPill(
+            tr("Preview Launch"), false,
+            [] { FaustAudio::playPreview(FaustAudio::Sound::Launch); },
+            soundSection, FaustIcons::Icon::Play, true);
+        masterRow->addWidget(previewAllBtn);
+
+        auto* resetAudioBtn = new StudioPill(
+            tr("Reset Audio"), false,
+            [this] {
+                FaustAudio::resetDefaults();
+                applyDesignTokens(m_tokens);
+                FaustAudio::playPreview(FaustAudio::Sound::ThemeSwitch);
+                ToastNotification::showMessage(window(), tr("Sound settings reset"), ToastKind::Info, 2200);
+            },
+            soundSection, FaustIcons::Icon::Reset, true);
+        masterRow->addWidget(resetAudioBtn);
+        body->addLayout(masterRow);
+
+        auto* soundControls = new QWidget(soundSection);
+        soundControls->setObjectName(QStringLiteral("faustSoundControls"));
+        soundControls->setAutoFillBackground(false);
+        soundControls->setEnabled(FaustAudio::isEnabled());
+        auto* scLay = new QVBoxLayout(soundControls);
+        scLay->setContentsMargins(0, 4, 0, 0);
+        scLay->setSpacing(10);
+
+        // Pack selector row
+        auto* packRow = new QHBoxLayout;
+        packRow->setSpacing(8);
+        auto* packLbl = new QLabel(tr("Sound Pack"), soundControls);
+        packLbl->setFixedWidth(132);
+        packRow->addWidget(packLbl);
+
+        auto* packBtnsHost = new QWidget(soundControls);
+        packBtnsHost->setAutoFillBackground(false);
+        auto* packBtnsLay = new QHBoxLayout(packBtnsHost);
+        packBtnsLay->setContentsMargins(0, 0, 0, 0);
+        packBtnsLay->setSpacing(6);
+        auto rebuildPackPills = [this, packBtnsHost, packBtnsLay]() {
+            clearLayout(packBtnsLay);
+            const QString activeId = FaustAudio::packId();
+            for (const auto& pk : FaustAudio::packs()) {
+                auto* pill = new StudioPill(
+                    pk.label,
+                    pk.id == activeId,
+                    [this, id = pk.id, packBtnsHost]() {
+                        FaustAudio::setPackId(id);
+                        FaustAudio::playPreview(FaustAudio::Sound::ThemeSwitch);
+                        // Rebuild selection visuals cleanly
+                        QTimer::singleShot(0, this, [this] { applyDesignTokens(m_tokens); });
+                        Q_UNUSED(packBtnsHost);
+                    },
+                    packBtnsHost, FaustIcons::Icon::Sparkles, false);
+                pill->setToolTip(pk.description);
+                packBtnsLay->addWidget(pill);
+            }
+            packBtnsLay->addStretch(1);
+        };
+        packBtnsHost->setObjectName(QStringLiteral("faustSoundPackHost"));
+        rebuildPackPills();
+        packRow->addWidget(packBtnsHost, 1);
+        scLay->addLayout(packRow);
+
+        auto makeShapingRow = [this, scLay, soundControls](const QString& labelText,
+                                                           const QString& objPrefix,
+                                                           int minVal,
+                                                           int maxVal,
+                                                           int initial,
+                                                           std::function<QString(int)> fmt,
+                                                           std::function<void(int)> onChange) {
+            auto* row = new QHBoxLayout;
+            row->setSpacing(10);
+            auto* lbl = new QLabel(labelText, soundControls);
+            lbl->setFixedWidth(132);
+            row->addWidget(lbl);
+
+            auto* slider = new QSlider(Qt::Horizontal, soundControls);
+            slider->setObjectName(objPrefix + QStringLiteral("Slider"));
+            slider->setRange(minVal, maxVal);
+            slider->setValue(initial);
+            row->addWidget(slider, 1);
+
+            auto* valLbl = new QLabel(fmt(initial), soundControls);
+            valLbl->setObjectName(objPrefix + QStringLiteral("Val"));
+            valLbl->setFixedWidth(58);
+            valLbl->setAlignment(Qt::AlignRight | Qt::AlignVCenter);
+            row->addWidget(valLbl);
+
+            scLay->addLayout(row);
+
+            connect(slider, &QSlider::valueChanged, this, [this, valLbl, fmt, onChange](int val) {
+                valLbl->setText(fmt(val));
+                if (!m_updating && onChange) {
+                    onChange(val);
+                }
+            });
+        };
+
+        makeShapingRow(
+            tr("Master Volume"), QStringLiteral("faustUiSoundVol"), 0, 100, FaustAudio::volume(),
+            [](int v) { return QStringLiteral("%1%").arg(v); },
+            [](int v) { FaustAudio::setVolume(v); });
+        makeShapingRow(
+            tr("Pitch Shift"), QStringLiteral("faustUiSoundPitch"), -12, 12, FaustAudio::pitchSemitones(),
+            [](int v) { return v > 0 ? QStringLiteral("+%1 st").arg(v) : QStringLiteral("%1 st").arg(v); },
+            [](int v) { FaustAudio::setPitchSemitones(v); });
+        makeShapingRow(
+            tr("Tone / Warmth"), QStringLiteral("faustUiSoundWarmth"), 0, 100, FaustAudio::warmth(),
+            [](int v) { return QStringLiteral("%1%").arg(v); },
+            [](int v) { FaustAudio::setWarmth(v); });
+        makeShapingRow(
+            tr("Space / Reverb"), QStringLiteral("faustUiSoundReverb"), 0, 100, FaustAudio::reverb(),
+            [](int v) { return QStringLiteral("%1%").arg(v); },
+            [](int v) { FaustAudio::setReverb(v); });
+
+        // Per-event mixer header
+        auto* mixerHeader = new QLabel(tr("Per-Event Mixer — toggle, trim volume, preview, or pick a custom .wav file"), soundControls);
+        mixerHeader->setObjectName(QStringLiteral("faustSoundMixerHeader"));
+        scLay->addSpacing(4);
+        scLay->addWidget(mixerHeader);
+
+        // Per-event mixer rows
+        for (const auto& ev : FaustAudio::events()) {
+            const FaustAudio::Sound sound = ev.sound;
+            auto* evRow = new QHBoxLayout;
+            evRow->setSpacing(10);
+
+            auto* chk = new QCheckBox(ev.label, soundControls);
+            chk->setObjectName(QStringLiteral("faustEvChk_") + ev.key);
+            chk->setFixedWidth(152);
+            chk->setChecked(FaustAudio::isEventEnabled(sound));
+            evRow->addWidget(chk);
+
+            auto* gainSlider = new QSlider(Qt::Horizontal, soundControls);
+            gainSlider->setObjectName(QStringLiteral("faustEvVol_") + ev.key);
+            gainSlider->setRange(0, 150);
+            gainSlider->setValue(FaustAudio::eventVolume(sound));
+            gainSlider->setEnabled(chk->isChecked());
+            evRow->addWidget(gainSlider, 1);
+
+            auto* gainVal = new QLabel(QStringLiteral("%1%").arg(FaustAudio::eventVolume(sound)), soundControls);
+            gainVal->setObjectName(QStringLiteral("faustEvVal_") + ev.key);
+            gainVal->setFixedWidth(44);
+            gainVal->setAlignment(Qt::AlignRight | Qt::AlignVCenter);
+            evRow->addWidget(gainVal);
+
+            auto* playBtn = new StudioPill(
+                tr("Play"), false,
+                [sound] { FaustAudio::playPreview(sound); },
+                soundControls, FaustIcons::Icon::Play, true);
+            evRow->addWidget(playBtn);
+
+            const QString curPath = FaustAudio::customSoundPath(sound);
+            auto* wavBtn = new StudioPill(
+                curPath.isEmpty() ? tr("WAV...") : tr("Custom"),
+                !curPath.isEmpty(),
+                [this, sound]() {
+                    const QString picked = QFileDialog::getOpenFileName(
+                        window(), tr("Choose Custom WAV Sound"), QString(), tr("WAV Audio (*.wav)"));
+                    if (!picked.isEmpty()) {
+                        FaustAudio::setCustomSoundPath(sound, picked);
+                        FaustAudio::playPreview(sound);
+                        QTimer::singleShot(0, this, [this] { applyDesignTokens(m_tokens); });
+                    }
+                },
+                soundControls, FaustIcons::Icon::Folder, true);
+            wavBtn->setObjectName(QStringLiteral("faustEvWav_") + ev.key);
+            wavBtn->setToolTip(curPath.isEmpty() ? tr("Load a custom .wav file (max 8s)") : curPath);
+            evRow->addWidget(wavBtn);
+
+            auto* clrBtn = new StudioPill(
+                tr("Clear"), false,
+                [this, sound]() {
+                    FaustAudio::setCustomSoundPath(sound, QString());
+                    QTimer::singleShot(0, this, [this] { applyDesignTokens(m_tokens); });
+                },
+                soundControls, FaustIcons::Icon::Reset, true);
+            clrBtn->setObjectName(QStringLiteral("faustEvClr_") + ev.key);
+            clrBtn->setVisible(!curPath.isEmpty());
+            evRow->addWidget(clrBtn);
+
+            scLay->addLayout(evRow);
+
+            connect(chk, &QCheckBox::toggled, this, [this, sound, gainSlider](bool on) {
+                gainSlider->setEnabled(on);
+                if (!m_updating) {
+                    FaustAudio::setEventEnabled(sound, on);
+                    if (on) {
+                        FaustAudio::playPreview(sound);
+                    }
+                }
+            });
+            connect(gainSlider, &QSlider::valueChanged, this, [this, sound, gainVal](int val) {
+                gainVal->setText(QStringLiteral("%1%").arg(val));
+                if (!m_updating) {
+                    FaustAudio::setEventVolume(sound, val);
+                }
+            });
+        }
+
+        body->addWidget(soundControls);
+
+        connect(soundsChk, &QCheckBox::toggled, this, [this, soundControls](bool on) {
+            soundControls->setEnabled(on);
+            if (!m_updating) {
+                FaustAudio::setEnabled(on);
+                if (on) {
+                    FaustAudio::playPreview(FaustAudio::Sound::Toggle);
+                }
+            }
+        });
+    }
+    contentLay->addWidget(soundSection);
 
     m_scroll->setWidget(m_content);
     root->addWidget(m_scroll, 1);
@@ -1927,12 +2123,71 @@ void ThemeStudioPage::applyDesignTokens(const DesignTokens& tokens)
     if (auto* soundsChk = findChild<QCheckBox*>(QStringLiteral("faustUiSoundsChk"))) {
         const bool enabled = FaustAudio::isEnabled();
         soundsChk->setChecked(enabled);
-        if (auto* volSlider = findChild<QSlider*>(QStringLiteral("faustUiSoundVolSlider"))) {
-            const int vol = FaustAudio::volume();
-            volSlider->setEnabled(enabled);
-            volSlider->setValue(vol);
-            if (auto* volVal = findChild<QLabel*>(QStringLiteral("faustUiSoundVolVal"))) {
-                volVal->setText(QStringLiteral("%1%").arg(vol));
+        if (auto* controls = findChild<QWidget*>(QStringLiteral("faustSoundControls"))) {
+            controls->setEnabled(enabled);
+        }
+        auto syncSlider = [this](const QString& prefix, int value, const QString& text) {
+            if (auto* s = findChild<QSlider*>(prefix + QStringLiteral("Slider"))) {
+                s->setValue(value);
+            }
+            if (auto* l = findChild<QLabel*>(prefix + QStringLiteral("Val"))) {
+                l->setText(text);
+            }
+        };
+        const int vol = FaustAudio::volume();
+        const int pitch = FaustAudio::pitchSemitones();
+        const int warmth = FaustAudio::warmth();
+        const int reverb = FaustAudio::reverb();
+        syncSlider(QStringLiteral("faustUiSoundVol"), vol, QStringLiteral("%1%").arg(vol));
+        syncSlider(QStringLiteral("faustUiSoundPitch"), pitch,
+                   pitch > 0 ? QStringLiteral("+%1 st").arg(pitch) : QStringLiteral("%1 st").arg(pitch));
+        syncSlider(QStringLiteral("faustUiSoundWarmth"), warmth, QStringLiteral("%1%").arg(warmth));
+        syncSlider(QStringLiteral("faustUiSoundReverb"), reverb, QStringLiteral("%1%").arg(reverb));
+
+        if (auto* mh = findChild<QLabel*>(QStringLiteral("faustSoundMixerHeader"))) {
+            mh->setStyleSheet(QStringLiteral("color: %1; font-size: 11px; font-weight: 600; background: transparent;")
+                                  .arg(tokens.textMuted.name()));
+        }
+
+        if (auto* packHost = findChild<QWidget*>(QStringLiteral("faustSoundPackHost")); packHost && packHost->layout()) {
+            clearLayout(packHost->layout());
+            const QString activeId = FaustAudio::packId();
+            for (const auto& pk : FaustAudio::packs()) {
+                auto* pill = new StudioPill(
+                    pk.label,
+                    pk.id == activeId,
+                    [this, id = pk.id]() {
+                        FaustAudio::setPackId(id);
+                        FaustAudio::playPreview(FaustAudio::Sound::ThemeSwitch);
+                        QTimer::singleShot(0, this, [this] { applyDesignTokens(m_tokens); });
+                    },
+                    packHost, FaustIcons::Icon::Sparkles, false);
+                pill->setToolTip(pk.description);
+                packHost->layout()->addWidget(pill);
+            }
+            static_cast<QHBoxLayout*>(packHost->layout())->addStretch(1);
+        }
+
+        for (const auto& ev : FaustAudio::events()) {
+            const bool evOn = FaustAudio::isEventEnabled(ev.sound);
+            const int evVol = FaustAudio::eventVolume(ev.sound);
+            const QString evPath = FaustAudio::customSoundPath(ev.sound);
+            if (auto* chk = findChild<QCheckBox*>(QStringLiteral("faustEvChk_") + ev.key)) {
+                chk->setChecked(evOn);
+            }
+            if (auto* gs = findChild<QSlider*>(QStringLiteral("faustEvVol_") + ev.key)) {
+                gs->setValue(evVol);
+                gs->setEnabled(evOn);
+            }
+            if (auto* gv = findChild<QLabel*>(QStringLiteral("faustEvVal_") + ev.key)) {
+                gv->setText(QStringLiteral("%1%").arg(evVol));
+            }
+            if (auto* wb = dynamic_cast<StudioPill*>(findChild<QWidget*>(QStringLiteral("faustEvWav_") + ev.key))) {
+                wb->setState(evPath.isEmpty() ? tr("WAV...") : tr("Custom"), !evPath.isEmpty());
+                wb->setToolTip(evPath.isEmpty() ? tr("Load a custom .wav file (max 8s)") : evPath);
+            }
+            if (auto* cb = findChild<QWidget*>(QStringLiteral("faustEvClr_") + ev.key)) {
+                cb->setVisible(!evPath.isEmpty());
             }
         }
     }

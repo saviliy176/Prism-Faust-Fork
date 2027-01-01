@@ -4,7 +4,15 @@ A **vibe-coded** fork of [Prism Launcher](https://github.com/PrismLauncher/Prism
 
 > **Heads up:** This fork was heavily vibe-coded with AI assistance. Expect bold visuals, rapid iteration, and the occasional quirk — PRs and bug reports are welcome.
 
-## What's New in `v12.0.2-faust`
+## What's New in `v12.0.3-faust`
+
+- **Complete Audio Engine Rewrite (`FaustAudio` v2)** — Replaced the old mono `PlaySoundW` beeper with a 48 kHz stereo polyphonic `waveOut` mixer (up to 16 simultaneous voices, zero cut-off pops, automatic idle close after 1.2 s of silence).
+- **DSP Mastering & Perceptual Volume** — Stereo Schroeder reverb, 1-pole warmth low-pass filter (`950 Hz – 18 kHz`), soft `tanh` limiter, and perceptual `vol^2.2` volume curve (defaults to a subtle `35%`).
+- **6 Studio Sound Packs** — `Matte Glass` (default), `Soft Wood`, `Crystal`, `Warm Synth`, `Mechanical`, and `Retro Soft`, all synthesized in stereo.
+- **Dedicated Sound Studio Card in Themes & Effects** — Master toggle, pack selector, **Master Volume**, **Pitch Shift (`-12 … +12 st`)**, **Tone / Warmth**, **Space / Reverb**, **Preview Launch**, **Reset Audio**, and a full **Per-Event Mixer** (per-event mute, `0–150%` gain trim, preview button, and custom `.wav` loader supporting PCM 8/16/24/32-bit & Float 32-bit up to 8 s).
+- **Quiet by Default** — `Button Click` and `Tab Switch` are turned **off** by default so regular navigation stays calm until you choose to enable them.
+
+## Previous Release — `v12.0.2-faust`
 
 - **Interactive 3D Skin Viewer (`Skin3DWidget`)** — Full software-rendered 3D Minecraft character inside **Accounts** supporting 64×64 & legacy 64×32 skins, Classic & Slim arms, overlay layers, Lambertian lighting, pedestal glow, drag-to-orbit, double-click reset, and a procedural Steve fallback.
 - **Smart Crash Diagnosis Card (`CrashAnalyzer`)** — Automatically inspects the latest crash report or `logs/latest.log` when an instance crashes and shows an actionable card on **Home** with one-click **Boost RAM**, **Open Mods**, **Open Log**, **Copy Report**, and **Dismiss**.
