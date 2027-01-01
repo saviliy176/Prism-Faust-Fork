@@ -206,7 +206,12 @@ QList<Net::Request::Ptr> Library::getDownloads(const RuntimeContext& runtimeCont
             }
 
             if (m_repositoryURL.isEmpty()) {
-                QString libraryBase = APPLICATION->settings()->get("LibraryURLOverride").toString();
+                // The library parser also runs in QCoreApplication-based tools/tests.
+                const auto* application = APPLICATION_DYN;
+                QString libraryBase;
+                if (application && application->settings()) {
+                    libraryBase = application->settings()->get("LibraryURLOverride").toString();
+                }
                 if (libraryBase.isEmpty()) {
                     libraryBase = BuildConfig.LIBRARY_BASE;
                 } else if (!libraryBase.endsWith('/')) {

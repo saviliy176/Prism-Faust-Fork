@@ -1,6 +1,7 @@
 #include "LoginWizardPage.h"
 #include "minecraft/auth/AccountList.h"
 #include "ui/dialogs/MSALoginDialog.h"
+#include "ui/dialogs/ChooseOfflineNameDialog.h"
 #include "ui_LoginWizardPage.h"
 
 #include "Application.h"
@@ -25,6 +26,25 @@ bool LoginWizardPage::validatePage()
 void LoginWizardPage::retranslate()
 {
     ui->retranslateUi(this);
+}
+
+void LoginWizardPage::on_addOfflineButton_clicked()
+{
+    ChooseOfflineNameDialog dialog(tr("Choose a player name for your offline account."), this);
+    if (dialog.exec() != QDialog::Accepted) {
+        return;
+    }
+
+    auto account = MinecraftAccount::createOffline(dialog.getUsername());
+    auto task = account->login();
+    task->start();
+    APPLICATION->accounts()->addAccount(account);
+    APPLICATION->accounts()->setDefaultAccount(account);
+    if (wizard()->currentId() == wizard()->pageIds().last()) {
+        wizard()->accept();
+    } else {
+        wizard()->next();
+    }
 }
 
 void LoginWizardPage::on_pushButton_clicked()

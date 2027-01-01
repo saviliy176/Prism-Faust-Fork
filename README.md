@@ -4,7 +4,20 @@ A **vibe-coded** fork of [Prism Launcher](https://github.com/PrismLauncher/Prism
 
 > **Heads up:** This fork was heavily vibe-coded with AI assistance. Expect bold visuals, rapid iteration, and the occasional quirk — PRs and bug reports are welcome.
 
-## What's New in `v12.0.4-faust`
+## What's New in `v12.0.5-faust`
+
+- **Offline accounts from first launch**: create a local player profile directly in Quick Setup or Account Manager, without first adding a Microsoft account.
+- **Downloads with a local profile**: normal launch downloads the selected Minecraft version, libraries and assets for offline accounts. Explicit offline launch keeps the existing no-download behavior.
+- **Download All without an account**: install or update an instance before choosing a player profile.
+- **Consistent offline sessions**: local accounts use access token `0`, session ID `-`, and the stable UUID derived from the player name. The first local account becomes the default and survives restart.
+- **Library download fix**: guard access to launcher settings when resolving the library URL fallback, including use from tools and tests.
+- **Regression coverage**: four new offline-account cases; all 24 CTest suites pass on Windows x64.
+
+Download [**PrismForkByFaust-12.0.5-win64.zip**](https://github.com/saviliy176/Prism-Faust-Fork/releases/download/v12.0.5-faust/PrismForkByFaust-12.0.5-win64.zip), extract the archive, and run `Launch PrismForkByFaust.bat`.
+
+See the [release notes](docs/releases/12.0.5.md) and [changelog](CHANGELOG.md) for details.
+
+## Previous Release — `v12.0.4-faust`
 
 - **Dual Download Source (`Prism Meta` vs `Official Mojang Direct`)** — Users whose ISP throttles or blocks `meta.prismlauncher.org` without VPN can switch directly to official Mojang/Fabric/Quilt servers right from **Tools → Download Source**:
   - **Vanilla (`net.minecraft`)**: Official Mojang Version Manifest v2 (`piston-meta.mojang.com`, automatic fallback to `launchermeta.mojang.com`), `downloads.client.url`, `libraries.minecraft.net`, `assetIndex.url`, and `resources.download.minecraft.net`.
@@ -13,7 +26,7 @@ A **vibe-coded** fork of [Prism Launcher](https://github.com/PrismLauncher/Prism
   - **Live mode switching**: Separate `meta/mojang_direct/` cache with instant in-memory reset — no restart needed. Also adds `LibraryURLOverride` and fixes the NeoForge filter signal in `CustomPage`.
 - **Redesigned Download Source Control Window (`DownloadSourceDialog`)** — Dedicated window opened from **Tools → Download Source** with a crisp, unslopped layout: side-by-side source selector cards, hairline-divided loader compatibility strip, live 2-column endpoint latency table (all 8 official endpoints with monospace hosts and tabular millisecond readings), expandable **Advanced URLs** drawer, and instant **Reset defaults / Apply**.
 
-> Note: Download Source only switches metadata/static asset servers — Minecraft account and license checks are completely unchanged.
+> In 12.0.4, Download Source changed metadata/static asset servers only; offline-account changes were introduced separately in 12.0.5.
 
 ## Previous Release — `v12.0.3-faust`
 
