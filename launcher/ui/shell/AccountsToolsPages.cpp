@@ -17,6 +17,7 @@
 
 #include "AccountsToolsPages.h"
 
+#include <QDialog>
 #include <QFontMetrics>
 #include <QGridLayout>
 #include <QHBoxLayout>
@@ -32,11 +33,13 @@
 #include <functional>
 
 #include "Application.h"
+#include "meta/DirectMojangProvider.h"
 #include "minecraft/auth/AccountList.h"
 #include "minecraft/auth/MinecraftAccount.h"
 #include "ui/motion/FaustAudio.h"
 #include "ui/motion/HoverGlowCard.h"
 #include "ui/motion/ToastNotification.h"
+#include "ui/shell/DownloadSourceDialog.h"
 #include "ui/shell/Skin3DWidget.h"
 #include "ui/shell/TransparentScrollArea.h"
 #include "ui/themes/FaustIcons.h"
@@ -254,6 +257,129 @@ class ToolTileBody : public QWidget {
     QString m_title;
     QString m_desc;
     QColor m_tint;
+    DesignTokens m_tokens;
+};
+
+class DownloadSourceBannerBody : public QWidget {
+   public:
+    DownloadSourceBannerBody(bool directMode, const QString& titleText, const QString& activeModeLabel,
+                             const QString& descText, const QString& actionText,
+                             const DesignTokens& tokens, QWidget* parent = nullptr)
+        : QWidget(parent),
+          m_directMode(directMode),
+          m_titleText(titleText),
+          m_activeModeLabel(activeModeLabel),
+          m_descText(descText),
+          m_actionText(actionText),
+          m_tokens(tokens)
+    {
+        setAttribute(Qt::WA_TransparentForMouseEvents, true);
+    }
+
+   protected:
+    void paintEvent(QPaintEvent* /*event*/) override
+    {
+        QPainter p(this);
+        p.setRenderHint(QPainter::Antialiasing, true);
+
+        const QColor hair = withAlpha(m_tokens.textPrimary, m_tokens.isDark ? 22 : 20);
+        const QColor dotColor = m_directMode ? m_tokens.positive : m_tokens.accent;
+
+        // Neutral icon tile: 44x44 at (20, 20), radius 10px
+        const QRectF iconTile(20.5, 20.5, 43.0, 43.0);
+        p.setBrush(m_tokens.raisedBg);
+        p.setPen(QPen(hair, 1.0));
+        p.drawRoundedRect(iconTile, 10.0, 10.0);
+        FaustIcons::render(&p, QRectF(33.0, 33.0, 18.0, 18.0), FaustIcons::Icon::Download, m_tokens.textSecondary, 1.5);
+
+        QFont actionFont = font();
+        actionFont.setPixelSize(12);
+        actionFont.setWeight(QFont::Medium);
+        const QFontMetrics actionFm(actionFont);
+
+        const bool showActionLabel = width() >= 480;
+        const int actionLabelW = actionFm.horizontalAdvance(m_actionText);
+        const int rightReserve = showActionLabel ? (20 + 14 + 6 + actionLabelW + 16) : (20 + 14 + 12);
+        const int textLeft = 80;
+        const int textAvail = qMax(40, width() - textLeft - rightReserve);
+
+        // Line 1 (y=20, h=20): title only, no pill
+        QFont titleFont = font();
+        titleFont.setPixelSize(14);
+        titleFont.setWeight(QFont::Medium);
+        const QFontMetrics titleFm(titleFont);
+        p.setFont(titleFont);
+        p.setPen(m_tokens.textPrimary);
+        p.drawText(QRect(textLeft, 20, textAvail, 20), Qt::AlignLeft | Qt::AlignVCenter,
+                   titleFm.elidedText(m_titleText, Qt::ElideRight, textAvail));
+
+        // Line 2 (y=44, h=18): 6x6 solid semantic dot + 6px gap + mode + muted middot suffix
+        const QRectF dotRect(static_cast<qreal>(textLeft), 50.0, 6.0, 6.0);
+        p.setPen(Qt::NoPen);
+        p.setBrush(dotColor);
+        p.drawEllipse(dotRect);
+
+        QFont metaFont = font();
+        metaFont.setPixelSize(12);
+        metaFont.setWeight(QFont::Normal);
+        const QFontMetrics metaFm(metaFont);
+        p.setFont(metaFont);
+
+        const int modeX = textLeft + 6 + 6;
+        const int modeAvail = qMax(0, width() - modeX - rightReserve);
+        if (modeAvail > 0) {
+            const int modeW = metaFm.horizontalAdvance(m_activeModeLabel);
+            const int modeDrawW = qMin(modeW, modeAvail);
+            p.setPen(m_tokens.textSecondary);
+            p.drawText(QRect(modeX, 44, modeDrawW, 18), Qt::AlignLeft | Qt::AlignVCenter,
+                       metaFm.elidedText(m_activeModeLabel, Qt::ElideRight, modeDrawW));
+
+            const int suffixX = modeX + modeDrawW;
+            const int suffixAvail = modeAvail - modeDrawW;
+            if (suffixAvail > 0) {
+                const QString suffix = QString::fromUtf8(" \xC2\xB7 ") + m_descText;
+                p.setPen(m_tokens.textMuted);
+                p.drawText(QRect(suffixX, 44, suffixAvail, 18), Qt::AlignLeft | Qt::AlignVCenter,
+                           metaFm.elidedText(suffix, Qt::ElideRight, suffixAvail));
+            }
+        }
+
+        // Right action: plain quiet "Configure" label (brightens subtly on hover) + 14x14 ChevronRight
+        const qreal chevX = static_cast<qreal>(width() - 20 - 14);
+        const qreal chevY = (static_cast<qreal>(height()) - 14.0) * 0.5;
+        if (showActionLabel) {
+            qreal hov = 0.0;
+            if (const auto* card = qobject_cast<const HoverGlowCard*>(parentWidget())) {
+                hov = std::clamp(card->hoverProgress(), 0.0, 1.0);
+            }
+            const auto lerpCh = [hov](int a, int b) {
+                return std::clamp(static_cast<int>(a + (b - a) * hov + 0.5), 0, 255);
+            };
+            const QColor baseFg = m_tokens.textSecondary;
+            const QColor hoverFg = m_tokens.textPrimary;
+            const QColor actionColor(
+                lerpCh(baseFg.red(), hoverFg.red()),
+                lerpCh(baseFg.green(), hoverFg.green()),
+                lerpCh(baseFg.blue(), hoverFg.blue()),
+                lerpCh(baseFg.alpha(), hoverFg.alpha()));
+
+            p.setFont(actionFont);
+            p.setPen(actionColor);
+            const qreal labelX = chevX - 6.0 - static_cast<qreal>(actionLabelW);
+            p.drawText(QRectF(labelX, 0.0, static_cast<qreal>(actionLabelW), static_cast<qreal>(height())),
+                       Qt::AlignRight | Qt::AlignVCenter, m_actionText);
+        }
+
+        FaustIcons::render(&p, QRectF(chevX, chevY, 14.0, 14.0),
+                           FaustIcons::Icon::ChevronRight, m_tokens.textMuted, 1.5);
+    }
+
+   private:
+    bool m_directMode = false;
+    QString m_titleText;
+    QString m_activeModeLabel;
+    QString m_descText;
+    QString m_actionText;
     DesignTokens m_tokens;
 };
 
@@ -509,9 +635,9 @@ void AccountsPage::refreshShowcase()
     auto* accounts = APPLICATION->accounts();
     const MinecraftAccountPtr defaultAcc = accounts ? accounts->defaultAccount() : MinecraftAccountPtr();
     if (defaultAcc) {
-        const auto* data = defaultAcc->accountData();
-        const QByteArray skinBytes = data ? data->minecraftProfile.skin.data : QByteArray();
-        const bool slimArms = data && (data->minecraftProfile.skin.variant.compare(QStringLiteral("SLIM"), Qt::CaseInsensitive) == 0);
+        const auto* accData = defaultAcc->accountData();
+        const QByteArray skinBytes = accData ? accData->minecraftProfile.skin.data : QByteArray();
+        const bool slimArms = accData && (accData->minecraftProfile.skin.variant.compare(QStringLiteral("SLIM"), Qt::CaseInsensitive) == 0);
         m_skin3D->setSkinData(skinBytes, slimArms);
         m_skin3D->setPlayerName(defaultAcc->displayName());
         if (m_showcaseType) {
@@ -695,6 +821,44 @@ void ToolsPage::rebuildHub()
 
     const int cols = calculateColumns();
     m_lastCols = cols;
+
+    // Featured Download Source card spanning the hub grid width
+    {
+        const bool directMode = Meta::DirectMojangProvider::isDirectMode();
+        const QString activeModeLabel = directMode ? tr("Mojang Direct") : tr("Prism Meta");
+        const QString descText = tr("Manifest v2 and loader endpoints");
+        const QColor sourceTint = directMode ? m_tokens.positive : m_tokens.accent;
+        const int featuredW = cols * 248 + (cols - 1) * 12;
+
+        auto* sourceCard = new HoverGlowCard(m_container);
+        sourceCard->setFixedSize(featuredW, 84);
+        sourceCard->setAccentOverride(sourceTint, m_tokens.accent2);
+        sourceCard->applyDesignTokens(m_tokens);
+
+        auto* sourceLay = new QVBoxLayout(sourceCard);
+        sourceLay->setContentsMargins(0, 0, 0, 0);
+        sourceLay->addWidget(new DownloadSourceBannerBody(directMode, tr("Download Source"), activeModeLabel,
+                                                          descText, tr("Configure"), m_tokens, sourceCard));
+
+        connect(sourceCard, &HoverGlowCard::clicked, this, [this] {
+            FaustAudio::play(FaustAudio::Sound::Click);
+            DownloadSourceDialog dlg(window());
+            if (dlg.exec() == QDialog::Accepted) {
+                const bool changed = dlg.modeChanged();
+                const QString updatedLabel = Meta::DirectMojangProvider::isDirectMode()
+                                                 ? tr("Official Mojang Direct (Manifest v2)")
+                                                 : tr("Prism Meta (Default)");
+                rebuildHub();
+                if (changed) {
+                    ToastNotification::showMessage(window(), tr("Download source updated: %1").arg(updatedLabel), ToastKind::Success, 2800);
+                } else {
+                    ToastNotification::showMessage(window(), tr("Download source settings saved"), ToastKind::Success, 2200);
+                }
+            }
+        });
+
+        m_body->addWidget(sourceCard, 0, Qt::AlignLeft);
+    }
 
     struct HubItem {
         FaustIcons::Icon icon;

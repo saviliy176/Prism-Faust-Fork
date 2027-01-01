@@ -126,6 +126,7 @@
 #include "ui/instanceview/InstanceProxyModel.h"
 #include "ui/instanceview/InstanceView.h"
 #include "ui/motion/FaustAudio.h"
+#include "ui/shell/DownloadSourceDialog.h"
 #include "ui/motion/ThemeCrossfadeOverlay.h"
 #include "ui/motion/ToastNotification.h"
 #include "ui/shell/DwmTitleBar.h"
@@ -3400,15 +3401,31 @@ void MainWindow::maybeRunPreviewCapture()
         m_shell->setLibrarySelectMode(true);
         m_shell->selectFirstInLibrary(4);
     });
-    addStep(400, [this, saveShot, originalTheme, originalCrossfade] {
+    addStep(400, [this, saveShot, previewDir, originalTheme, originalCrossfade] {
         saveShot(QStringLiteral("library_multiselect.png"));
         m_shell->setLibrarySelectMode(false);
-        APPLICATION->settings()->set("UiThemeCrossfade", originalCrossfade);
-        APPLICATION->settings()->set("ApplicationTheme", originalTheme);
-        if (!originalTheme.isEmpty()) {
-            APPLICATION->themeManager()->setApplicationTheme(originalTheme);
-        }
-        QApplication::quit();
+        m_shell->setActivePage(FaustNavRail::Page::Tools, false);
+        QTimer::singleShot(380, this, [this, saveShot, previewDir, originalTheme, originalCrossfade] {
+            saveShot(QStringLiteral("tools_hub.png"));
+            DownloadSourceDialog dlg(this);
+            dlg.show();
+            QTimer::singleShot(2800, &dlg, [this, &dlg, previewDir, originalTheme, originalCrossfade] {
+                dlg.repaint();
+                dlg.grab().save(previewDir + QStringLiteral("/download_source_dialog.png"));
+                dlg.setAdvancedExpanded(true, false);
+                QApplication::processEvents();
+                dlg.repaint();
+                dlg.grab().save(previewDir + QStringLiteral("/download_source_expanded.png"));
+                dlg.reject();
+                APPLICATION->settings()->set("UiThemeCrossfade", originalCrossfade);
+                APPLICATION->settings()->set("ApplicationTheme", originalTheme);
+                if (!originalTheme.isEmpty()) {
+                    APPLICATION->themeManager()->setApplicationTheme(originalTheme);
+                }
+                QApplication::quit();
+            });
+            dlg.exec();
+        });
     });
 
     auto runStep = std::make_shared<std::function<void(int)>>();

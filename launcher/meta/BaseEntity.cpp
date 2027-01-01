@@ -17,6 +17,8 @@
 #include <expected>
 #include <utility>
 
+#include "meta/DirectMojangProvider.h"
+
 #include "FileSystem.h"
 #include "Json.h"
 #include "Result.h"
@@ -85,6 +87,19 @@ void BaseEntity::setSha256(QString sha256)
     m_sha256 = std::move(sha256);
 }
 
+void BaseEntity::setLoadedDirect(LoadStatus status, QString sha256)
+{
+    m_loadStatus = status;
+    m_fileSha256 = std::move(sha256);
+}
+
+void BaseEntity::resetLoadStatus()
+{
+    m_loadStatus = LoadStatus::NotLoaded;
+    m_fileSha256.clear();
+    m_sha256.clear();
+}
+
 BaseEntity::LoadStatus BaseEntity::status() const
 {
     return m_loadStatus;
@@ -96,6 +111,18 @@ BaseEntityLoadTask::BaseEntityLoadTask(BaseEntity* parent, Net::Mode mode, bool 
 
 void BaseEntityLoadTask::executeTask()
 {
+    if (DirectMojangProvider::isDirectMode() && DirectMojangProvider::handlesEntity(m_entity->localFilename())) {
+        m_task = DirectMojangProvider::createLoadTask(m_entity, m_mode, m_forceReload);
+        connect(m_task.get(), &Task::failed, this, &BaseEntityLoadTask::emitFailed);
+        connect(m_task.get(), &Task::succeeded, this, &BaseEntityLoadTask::emitSucceeded);
+        connect(m_task.get(), &Task::progress, this, &Task::setProgress);
+        connect(m_task.get(), &Task::stepProgress, this, &BaseEntityLoadTask::propagateStepProgress);
+        connect(m_task.get(), &Task::status, this, &Task::setStatus);
+        connect(m_task.get(), &Task::details, this, &Task::setDetails);
+        m_task->start();
+        return;
+    }
+
     const QString fname = QDir("meta").absoluteFilePath(m_entity->localFilename());
     auto hashMatches = false;
     // the file exists on disk try to load it
@@ -142,7 +169,7 @@ void BaseEntityLoadTask::executeTask()
         emitSucceeded();
         return;
     }
-    m_task.reset(new NetJob(QObject::tr("Download of meta file %1").arg(m_entity->localFilename()), APPLICATION->network()));
+    auto job = makeShared<NetJob>(QObject::tr("Download of meta file %1").arg(m_entity->localFilename()), APPLICATION->network());
     auto url = m_entity->url();
     auto entry = APPLICATION->metacache()->resolveEntry("meta", m_entity->localFilename());
     if (m_forceReload) {
@@ -160,8 +187,9 @@ void BaseEntityLoadTask::executeTask()
         dl->addValidator(new Net::ChecksumValidator(QCryptographicHash::Algorithm::Sha256, m_entity->m_sha256));
     }
     dl->addValidator(new ParsingValidator(m_entity));
-    m_task->addNetAction(dl);
-    m_task->setAskRetry(false);
+    job->addNetAction(dl);
+    job->setAskRetry(false);
+    m_task = job;
     connect(m_task.get(), &Task::failed, this, &BaseEntityLoadTask::emitFailed);
     connect(m_task.get(), &Task::succeeded, this, [this]() {
         m_entity->m_loadStatus = BaseEntity::LoadStatus::Remote;

@@ -42,6 +42,8 @@ class BaseEntity {
 
     /* for parsers */
     void setSha256(QString sha256);
+    void setLoadedDirect(LoadStatus status, QString sha256 = {});
+    void resetLoadStatus();
 
     virtual Result<> parse(const QJsonObject& obj) = 0;
     [[nodiscard]] Task::Ptr loadTask(Net::Mode loadType = Net::Mode::Online, bool forceReload = false);
@@ -72,6 +74,6 @@ class BaseEntityLoadTask : public Task {
     BaseEntity* m_entity;
     Net::Mode m_mode;
     bool m_forceReload = false;
-    NetJob::Ptr m_task;
+    Task::Ptr m_task;
 };
 }  // namespace Meta

@@ -459,6 +459,8 @@ set(META_SOURCES
     meta/JsonFormat.h
     meta/BaseEntity.cpp
     meta/BaseEntity.h
+    meta/DirectMojangProvider.cpp
+    meta/DirectMojangProvider.h
     meta/VersionList.cpp
     meta/VersionList.h
     meta/Version.cpp
@@ -912,6 +914,8 @@ SET(LAUNCHER_SOURCES
     ui/shell/ThemeStudioPage.h
     ui/shell/AccountsToolsPages.cpp
     ui/shell/AccountsToolsPages.h
+    ui/shell/DownloadSourceDialog.cpp
+    ui/shell/DownloadSourceDialog.h
     ui/shell/FaustShell.cpp
     ui/shell/FaustShell.h
     ui/shell/Skin3DWidget.cpp

@@ -946,6 +946,15 @@ Application::Application(int& argc, char** argv) : QApplication(argc, argv)
 
             // Legacy FML libs URL
             resetIfInvalid(m_settings->registerSetting("LegacyFMLLibsURLOverride", "").get());
+
+            // Download source mode ("prism_meta" or "direct_mojang")
+            m_settings->registerSetting("DownloadSourceMode", QString("prism_meta"));
+
+            // Mojang manifest URL override
+            resetIfInvalid(m_settings->registerSetting("MojangManifestURLOverride", QString()).get());
+
+            // Library URL override
+            resetIfInvalid(m_settings->registerSetting("LibraryURLOverride", QString()).get());
         }
 
         m_settings->registerSetting("CloseAfterLaunch", false);

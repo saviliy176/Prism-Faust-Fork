@@ -4,7 +4,18 @@ A **vibe-coded** fork of [Prism Launcher](https://github.com/PrismLauncher/Prism
 
 > **Heads up:** This fork was heavily vibe-coded with AI assistance. Expect bold visuals, rapid iteration, and the occasional quirk — PRs and bug reports are welcome.
 
-## What's New in `v12.0.3-faust`
+## What's New in `v12.0.4-faust`
+
+- **Dual Download Source (`Prism Meta` vs `Official Mojang Direct`)** — Users whose ISP throttles or blocks `meta.prismlauncher.org` without VPN can switch directly to official Mojang/Fabric/Quilt servers right from **Tools → Download Source**:
+  - **Vanilla (`net.minecraft`)**: Official Mojang Version Manifest v2 (`piston-meta.mojang.com`, automatic fallback to `launchermeta.mojang.com`), `downloads.client.url`, `libraries.minecraft.net`, `assetIndex.url`, and `resources.download.minecraft.net`.
+  - **Fabric & Quilt**: Direct official `meta.fabricmc.net/v2` and `meta.quiltmc.org/v3` APIs (including Minecraft `26.x` handling where Quilt omits `hashed` JARs).
+  - **Forge / NeoForge**: Uses Prism Meta when reachable, with official Forge `promotions_slim.json` and NeoForge Maven release list fallback (note: Forge 1.13+/NeoForge version JSONs still need Prism's `ForgeWrapper` metadata when available).
+  - **Live mode switching**: Separate `meta/mojang_direct/` cache with instant in-memory reset — no restart needed. Also adds `LibraryURLOverride` and fixes the NeoForge filter signal in `CustomPage`.
+- **Redesigned Download Source Control Window (`DownloadSourceDialog`)** — Dedicated window opened from **Tools → Download Source** with a crisp, unslopped layout: side-by-side source selector cards, hairline-divided loader compatibility strip, live 2-column endpoint latency table (all 8 official endpoints with monospace hosts and tabular millisecond readings), expandable **Advanced URLs** drawer, and instant **Reset defaults / Apply**.
+
+> Note: Download Source only switches metadata/static asset servers — Minecraft account and license checks are completely unchanged.
+
+## Previous Release — `v12.0.3-faust`
 
 - **Complete Audio Engine Rewrite (`FaustAudio` v2)** — Replaced the old mono `PlaySoundW` beeper with a 48 kHz stereo polyphonic `waveOut` mixer (up to 16 simultaneous voices, zero cut-off pops, automatic idle close after 1.2 s of silence).
 - **DSP Mastering & Perceptual Volume** — Stereo Schroeder reverb, 1-pole warmth low-pass filter (`950 Hz – 18 kHz`), soft `tanh` limiter, and perceptual `vol^2.2` volume curve (defaults to a subtle `35%`).

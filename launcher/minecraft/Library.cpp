@@ -34,8 +34,10 @@
  */
 
 #include "Library.h"
+#include "Application.h"
 #include "MinecraftInstance.h"
 #include "net/Request.h"
+#include "settings/SettingsObject.h"
 
 #include <BuildConfig.h>
 #include <FileSystem.h>
@@ -204,7 +206,13 @@ QList<Net::Request::Ptr> Library::getDownloads(const RuntimeContext& runtimeCont
             }
 
             if (m_repositoryURL.isEmpty()) {
-                return BuildConfig.LIBRARY_BASE + raw_storage;
+                QString libraryBase = APPLICATION->settings()->get("LibraryURLOverride").toString();
+                if (libraryBase.isEmpty()) {
+                    libraryBase = BuildConfig.LIBRARY_BASE;
+                } else if (!libraryBase.endsWith('/')) {
+                    libraryBase.append('/');
+                }
+                return libraryBase + raw_storage;
             }
 
             if (m_repositoryURL.endsWith('/')) {
