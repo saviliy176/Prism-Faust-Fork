@@ -4,7 +4,20 @@ A **vibe-coded** fork of [Prism Launcher](https://github.com/PrismLauncher/Prism
 
 > **Heads up:** This fork was heavily vibe-coded with AI assistance. Expect bold visuals, rapid iteration, and the occasional quirk — PRs and bug reports are welcome.
 
-## What's New in `v12.0.5-faust`
+## What's New in `v12.0.6-faust`
+
+- **Adaptive animation scheduling**: ambient effects and the 3D skin use up to 30 FPS in the active window and 5 FPS while inactive. Visual timers pause when hidden or minimized and resume when the window returns.
+- **Sleeping static backgrounds**: the None effect and zero-intensity effects stop producing frames once mouse parallax settles.
+- **PLAY sleeps between effects**: hover, press, launch and running feedback remain animated; a ready button uses a one-shot decorative sheen instead of a permanent frame loop.
+- **Cached background rendering**: reuse the frame buffer, gradients, scaled wallpaper, vignette and bloom sprites instead of rebuilding those layers every frame.
+- **Correct skin timing**: rotation follows elapsed time at the reduced frame rates, and zero animation speed now stops idle skin animation.
+- **Reliable MSVC incremental builds**: detect the actual compiler include prefix without corrupting localized output, so header changes rebuild dependent objects correctly.
+
+Download [**PrismForkByFaust-12.0.6-win64.zip**](https://github.com/saviliy176/Prism-Faust-Fork/releases/download/v12.0.6-faust/PrismForkByFaust-12.0.6-win64.zip).
+
+See the [release notes and CPU measurements](docs/releases/12.0.6.md) and [changelog](CHANGELOG.md).
+
+## Previous Release — `v12.0.5-faust`
 
 - **Offline accounts from first launch**: create a local player profile directly in Quick Setup or Account Manager, without first adding a Microsoft account.
 - **Downloads with a local profile**: normal launch downloads the selected Minecraft version, libraries and assets for offline accounts. Explicit offline launch keeps the existing no-download behavior.

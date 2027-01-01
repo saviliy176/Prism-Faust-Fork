@@ -35,6 +35,41 @@ set(CMAKE_CXX_STANDARD 23)
 set(CMAKE_C_STANDARD 11)
 include(GenerateExportHeader)
 
+# Read the compiler's raw include prefix. CMake's cached compiler detection can
+# misdecode localized output, and English compiler resources are not universal.
+if(CMAKE_CXX_COMPILER_ID STREQUAL "MSVC")
+    foreach(language IN ITEMS C CXX)
+        list(PREPEND CMAKE_${language}_COMPILER_LAUNCHER "${CMAKE_COMMAND}" -E env "VSLANG=1033")
+    endforeach()
+    set(prefix_probe_dir "${PROJECT_BINARY_DIR}/CMakeFiles/faust-include-prefix")
+    file(MAKE_DIRECTORY "${prefix_probe_dir}")
+    file(WRITE "${prefix_probe_dir}/probe.h" "\n")
+    file(WRITE "${prefix_probe_dir}/probe.cpp" "#include \"probe.h\"\n")
+    execute_process(
+        COMMAND "${CMAKE_COMMAND}" -E env "VSLANG=1033" "${CMAKE_CXX_COMPILER}" /nologo /showIncludes /c "/Fo${prefix_probe_dir}/probe.obj" "${prefix_probe_dir}/probe.cpp"
+        OUTPUT_VARIABLE prefix_probe_stdout ERROR_VARIABLE prefix_probe_stderr
+        RESULT_VARIABLE prefix_probe_result ENCODING NONE
+    )
+    if(NOT prefix_probe_result EQUAL 0)
+        message(FATAL_ERROR "MSVC include-prefix detection failed: ${prefix_probe_stderr}")
+    endif()
+    string(REPLACE "\\" "/" prefix_probe_output "${prefix_probe_stdout}\n${prefix_probe_stderr}")
+    string(REPLACE "\r" "" prefix_probe_output "${prefix_probe_output}")
+    string(REPLACE "\n" ";" prefix_probe_lines "${prefix_probe_output}")
+    set(prefix_probe_found FALSE)
+    foreach(line IN LISTS prefix_probe_lines)
+        string(FIND "${line}" "${prefix_probe_dir}/probe.h" prefix_end)
+        if(prefix_end GREATER 0)
+            string(SUBSTRING "${line}" 0 ${prefix_end} CMAKE_CL_SHOWINCLUDES_PREFIX)
+            set(prefix_probe_found TRUE)
+            break()
+        endif()
+    endforeach()
+    if(NOT prefix_probe_found)
+        message(FATAL_ERROR "MSVC did not report the include-prefix probe header")
+    endif()
+endif()
+
 add_compile_definitions($<$<NOT:$<CONFIG:Debug>>:QT_NO_DEBUG>)
 add_compile_definitions(QT_WARN_DEPRECATED_UP_TO=0x060800)
 add_compile_definitions(QT_DISABLE_DEPRECATED_UP_TO=0x060800)
@@ -186,7 +221,7 @@ set(Launcher_LEGACY_FMLLIBS_BASE_URL "https://files.prismlauncher.org/fmllibs/" 
 ######## Set version numbers ########
 set(Launcher_VERSION_MAJOR 12)
 set(Launcher_VERSION_MINOR 0)
-set(Launcher_VERSION_PATCH 5)
+set(Launcher_VERSION_PATCH 6)
 
 set(Launcher_VERSION_NAME "${Launcher_VERSION_MAJOR}.${Launcher_VERSION_MINOR}.${Launcher_VERSION_PATCH}")
 set(Launcher_VERSION_NAME4 "${Launcher_VERSION_MAJOR}.${Launcher_VERSION_MINOR}.${Launcher_VERSION_PATCH}.0")

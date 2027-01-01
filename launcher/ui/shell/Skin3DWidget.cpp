@@ -27,6 +27,7 @@
 #include <QRadialGradient>
 #include <QTimer>
 #include <QTransform>
+#include "ui/motion/MotionSystem.h"
 #include <algorithm>
 #include <cmath>
 
@@ -37,7 +38,6 @@ constexpr float kMinPitch = -1.15f;
 constexpr float kMaxPitch = 1.15f;
 constexpr float kDefaultYaw = -0.46f;
 constexpr float kDefaultPitch = 0.14f;
-constexpr float kTimerIntervalMs = 16.0f;
 
 QColor withAlpha(const QColor& c, int alpha)
 {
@@ -127,10 +127,15 @@ Skin3DWidget::Skin3DWidget(QWidget* parent) : QWidget(parent), m_tokens(DesignTo
     setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Expanding);
 
     m_animTimer = new QTimer(this);
-    m_animTimer->setInterval(static_cast<int>(kTimerIntervalMs));
+    m_animTimer->setObjectName(QStringLiteral("FaustSkinFrameTimer"));
+    m_animTimer->setTimerType(Qt::PreciseTimer);
     connect(m_animTimer, &QTimer::timeout, this, [this] {
-        const float dt = kTimerIntervalMs * 0.001f;
-        const float speed = static_cast<float>(std::clamp(m_tokens.animationSpeed, 0.25, 2.0));
+        if (MotionSystem::frameIntervalMs(this) == 0 || m_tokens.reducedMotion || m_tokens.animationSpeed <= 0.0) {
+            updateAnimationState();
+            return;
+        }
+        const float dt = m_animClock.isValid() ? std::clamp(m_animClock.restart() * 0.001f, 0.0f, 0.25f) : 0.0f;
+        const float speed = static_cast<float>(std::clamp(m_tokens.animationSpeed, 0.0, 2.0));
 
         if (!m_tokens.reducedMotion) {
             m_idlePhase += dt * 1.9f * speed;
@@ -155,6 +160,7 @@ Skin3DWidget::Skin3DWidget(QWidget* parent) : QWidget(parent), m_tokens(DesignTo
 
     generateFallbackSkin();
     rebuildGeometry();
+    MotionSystem::watchWindowState(this, [this] { updateAnimationState(); });
     updateAnimationState();
 }
 
@@ -235,13 +241,19 @@ void Skin3DWidget::updateAnimationState()
     if (!m_animTimer) {
         return;
     }
-    const bool shouldTick = isVisible() && !m_tokens.reducedMotion;
+    const int interval = MotionSystem::frameIntervalMs(this);
+    const bool shouldTick = interval > 0 && !m_tokens.reducedMotion && m_tokens.animationSpeed > 0.0;
     if (shouldTick) {
+        if (m_animTimer->interval() != interval) {
+            m_animTimer->setInterval(interval);
+        }
         if (!m_animTimer->isActive()) {
+            m_animClock.start();
             m_animTimer->start();
         }
     } else {
         m_animTimer->stop();
+        m_animClock.invalidate();
     }
 }
 

@@ -19,6 +19,9 @@
 
 #include <QEasingCurve>
 #include <QtGlobal>
+#include <functional>
+
+class QWidget;
 
 enum class MotionKind {
     HoverPress,       // 140ms
@@ -35,5 +38,7 @@ int durationMs(MotionKind kind);
 QEasingCurve easing();           // QEasingCurve::OutCubic
 QEasingCurve transitionEasing(); // QEasingCurve::OutQuart
 qreal speedFactor();             // 0.0 when reducedMotion, else clamped [0.0, 2.0]
-int ambientFps();                // 60 when animating & speedFactor > 0, else 0
+int ambientFps();                // 30 when animating & speedFactor > 0, else 0
+int frameIntervalMs(const QWidget* widget, int activeFps = 30, int inactiveFps = 5);
+void watchWindowState(QWidget* widget, std::function<void()> changed);
 }  // namespace MotionSystem

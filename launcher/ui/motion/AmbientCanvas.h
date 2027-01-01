@@ -25,6 +25,7 @@
 #include <QString>
 #include <QWidget>
 #include <vector>
+#include <array>
 
 #include "ui/themes/DesignTokens.h"
 
@@ -79,10 +80,18 @@ class AmbientCanvas : public QWidget {
     void paintCyberGrid(QPainter& p, qreal w, qreal h, qreal intensity);
     void paintNewYear(QPainter& p, qreal w, qreal h, qreal intensity);
     void ensureFrameCache();
+    void ensureStaticLayers(const QSize& targetPx, qreal dpr);
 
     QPixmap m_frameCache;
     qreal m_cacheDpr = 1.0;
     bool m_frameDirty = true;
+    QPixmap m_baseLayer;
+    QPixmap m_wallpaperLayer;
+    QPixmap m_vignetteLayer;
+    std::array<QPixmap, 3> m_bloomSprites;
+    QSize m_staticCacheSize;
+    qreal m_staticCacheDpr = 0.0;
+    bool m_staticDirty = true;
 
     QPointer<QTimer> m_timer;
     QElapsedTimer m_clock;

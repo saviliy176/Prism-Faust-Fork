@@ -19,8 +19,90 @@
 
 #include <algorithm>
 #include <cmath>
+#include <QApplication>
+#include <QEvent>
+#include <QPointer>
+#include <QTimer>
+#include <QWidget>
+#include <utility>
 
 #include "ui/themes/DesignTokens.h"
+
+namespace {
+class AnimationWindowObserver final : public QObject {
+   public:
+    AnimationWindowObserver(QWidget* widget, std::function<void()> changed)
+        : QObject(widget), m_widget(widget), m_changed(std::move(changed))
+    {
+        widget->installEventFilter(this);
+        bindWindow();
+        if (qGuiApp) {
+            connect(qGuiApp, &QGuiApplication::applicationStateChanged, this, [this] { schedule(); });
+        }
+    }
+
+   protected:
+    bool eventFilter(QObject* watched, QEvent* event) override
+    {
+        const auto type = event->type();
+        if (watched == m_widget && (type == QEvent::ParentChange || type == QEvent::Show || type == QEvent::ShowToParent)) {
+            bindWindow();
+        }
+        if (watched == m_widget || watched == m_window) {
+            switch (type) {
+                case QEvent::WindowStateChange:
+                case QEvent::WindowActivate:
+                case QEvent::WindowDeactivate:
+                case QEvent::Show:
+                case QEvent::Hide:
+                case QEvent::ShowToParent:
+                case QEvent::HideToParent:
+                case QEvent::ParentChange:
+                    schedule();
+                    break;
+                default:
+                    break;
+            }
+        }
+        return false;
+    }
+
+   private:
+    void bindWindow()
+    {
+        QWidget* window = m_widget ? m_widget->window() : nullptr;
+        if (window == m_window) {
+            return;
+        }
+        if (m_window && m_window != m_widget) {
+            m_window->removeEventFilter(this);
+        }
+        m_window = window;
+        if (m_window && m_window != m_widget) {
+            m_window->installEventFilter(this);
+        }
+    }
+
+    void schedule()
+    {
+        if (m_pending) {
+            return;
+        }
+        m_pending = true;
+        QTimer::singleShot(0, this, [this] {
+            m_pending = false;
+            if (m_widget && m_changed) {
+                m_changed();
+            }
+        });
+    }
+
+    QPointer<QWidget> m_widget;
+    QPointer<QWidget> m_window;
+    std::function<void()> m_changed;
+    bool m_pending = false;
+};
+}
 
 namespace MotionSystem {
 
@@ -40,7 +122,29 @@ bool shouldAnimate()
 
 int ambientFps()
 {
-    return speedFactor() > 0.0 ? 60 : 0;
+    return speedFactor() > 0.0 ? 30 : 0;
+}
+
+int frameIntervalMs(const QWidget* widget, int activeFps, int inactiveFps)
+{
+    if (!widget || !widget->isVisible()) {
+        return 0;
+    }
+    const QWidget* window = widget->window();
+    if (!window || !window->isVisible() || window->isMinimized()) {
+        return 0;
+    }
+    const bool active = window->isActiveWindow() && QGuiApplication::applicationState() == Qt::ApplicationActive;
+    const int foreground = std::clamp(activeFps, 1, 240);
+    const int fps = active ? foreground : std::clamp(inactiveFps, 1, foreground);
+    return (1000 + fps - 1) / fps;
+}
+
+void watchWindowState(QWidget* widget, std::function<void()> changed)
+{
+    if (widget) {
+        new AnimationWindowObserver(widget, std::move(changed));
+    }
 }
 
 int baseDurationMs(MotionKind kind)

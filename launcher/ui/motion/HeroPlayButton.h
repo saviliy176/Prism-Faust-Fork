@@ -81,11 +81,11 @@ class HeroPlayButton : public QWidget {
     qreal m_hoverProg = 0.0;
     qreal m_pressProg = 0.0;
     qreal m_sheenPos = -1.0;       // active when [0..1]
-    qreal m_idleSheenWait = 3.2;   // seconds until next subtle shimmer
     qreal m_rippleProg = -1.0;     // active when [0..1]
     QPointF m_rippleCenter;
     qreal m_phase = 0.0;           // continuous phase for Launching/Running
 
     QPointer<QTimer> m_timer;
+    QPointer<QTimer> m_idleTimer;
     QElapsedTimer m_clock;
 };

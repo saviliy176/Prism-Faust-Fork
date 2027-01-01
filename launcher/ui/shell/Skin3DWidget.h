@@ -17,6 +17,7 @@
 #pragma once
 
 #include <QColor>
+#include <QElapsedTimer>
 #include <QImage>
 #include <QPointF>
 #include <QString>
@@ -126,4 +127,5 @@ class Skin3DWidget : public QWidget {
     float m_dragCooldown = 0.0f;
 
     QTimer* m_animTimer = nullptr;
+    QElapsedTimer m_animClock;
 };

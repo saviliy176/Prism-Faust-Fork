@@ -27,6 +27,7 @@
 #include <QResizeEvent>
 #include <QShowEvent>
 #include <QTimer>
+#include <QtMath>
 #include <algorithm>
 #include <cmath>
 #include <numbers>
@@ -34,8 +35,7 @@
 #include "ui/motion/MotionSystem.h"
 
 namespace {
-constexpr int kFrameIntervalMs = 16;
-constexpr qreal kMaxDtSec = 0.05;
+constexpr qreal kMaxDtSec = 0.25;
 constexpr qreal kPi = std::numbers::pi_v<qreal>;
 constexpr qreal kTwoPi = 2.0 * kPi;
 
@@ -59,7 +59,7 @@ AmbientCanvas::AmbientCanvas(QWidget* parent) : QWidget(parent)
 
     auto* timer = new QTimer(this);
     timer->setTimerType(Qt::PreciseTimer);
-    timer->setInterval(kFrameIntervalMs);
+    timer->setObjectName(QStringLiteral("FaustAmbientFrameTimer"));
     m_timer = timer;
     connect(timer, &QTimer::timeout, this, &AmbientCanvas::tick);
 
@@ -69,6 +69,7 @@ AmbientCanvas::AmbientCanvas(QWidget* parent) : QWidget(parent)
 
     seedParticles();
     loadWallpaperIfNeeded(m_tokens.backgroundImagePath);
+    MotionSystem::watchWindowState(this, [this] { updateTimerState(); });
 }
 
 AmbientCanvas::~AmbientCanvas()
@@ -89,6 +90,7 @@ void AmbientCanvas::applyDesignTokens(const DesignTokens& tokens)
     if (effectChanged) {
         seedParticles();
     }
+    m_staticDirty = true;
     m_frameDirty = true;
     updateTimerState();
     emit frameAdvanced();
@@ -98,6 +100,7 @@ void AmbientCanvas::applyDesignTokens(const DesignTokens& tokens)
 void AmbientCanvas::setParallaxNorm(const QPointF& normXY)
 {
     m_targetParallax = QPointF(std::clamp(normXY.x(), -1.0, 1.0), std::clamp(normXY.y(), -1.0, 1.0));
+    updateTimerState();
 }
 
 void AmbientCanvas::setEffectOverride(AmbientEffect effect, int intensity)
@@ -110,6 +113,7 @@ void AmbientCanvas::setEffectOverride(AmbientEffect effect, int intensity)
     if (effectChanged) {
         seedParticles();
     }
+    m_staticDirty = true;
     m_frameDirty = true;
     updateTimerState();
     emit frameAdvanced();
@@ -133,6 +137,7 @@ void AmbientCanvas::hideEvent(QHideEvent* event)
 void AmbientCanvas::resizeEvent(QResizeEvent* event)
 {
     QWidget::resizeEvent(event);
+    m_staticDirty = true;
     m_frameDirty = true;
     emit frameAdvanced();
     update();
@@ -143,20 +148,31 @@ void AmbientCanvas::updateTimerState()
     if (!m_timer) {
         return;
     }
-    const bool wantRun = isVisible() && MotionSystem::ambientFps() > 0 && !m_tokens.reducedMotion && m_tokens.animationSpeed > 0.0;
+    const int interval = MotionSystem::frameIntervalMs(this);
+    const bool movingEffect = m_effect != AmbientEffect::None && m_intensity > 0;
+    const QPointF delta = m_targetParallax - m_currentParallax;
+    const bool movingParallax = std::abs(delta.x()) > 0.001 || std::abs(delta.y()) > 0.001;
+    const bool wantRun = interval > 0 && MotionSystem::shouldAnimate() && !m_tokens.reducedMotion &&
+                         m_tokens.animationSpeed > 0.0 && (movingEffect || movingParallax);
     if (wantRun) {
+        if (m_timer->interval() != interval) {
+            m_timer->setInterval(interval);
+        }
         if (!m_timer->isActive()) {
             m_clock.start();
             m_timer->start();
         }
     } else {
         m_timer->stop();
-        m_currentParallax = QPointF(0.0, 0.0);
     }
 }
 
 void AmbientCanvas::tick()
 {
+    if (MotionSystem::frameIntervalMs(this) == 0) {
+        updateTimerState();
+        return;
+    }
     const qreal rawDt = m_clock.isValid() ? static_cast<qreal>(m_clock.restart()) / 1000.0 : 0.016;
     const qreal dt = std::clamp(rawDt, 0.0, kMaxDtSec);
     const qreal speed = MotionSystem::speedFactor();
@@ -166,12 +182,18 @@ void AmbientCanvas::tick()
     }
 
     const qreal step = dt * speed;
-    m_time += step;
+    if (m_effect != AmbientEffect::None && m_intensity > 0) {
+        m_time += step;
+    }
 
     // Smooth exponential parallax easing
     const qreal lerp = std::clamp(dt * 4.5, 0.0, 1.0);
     m_currentParallax.setX(m_currentParallax.x() + (m_targetParallax.x() - m_currentParallax.x()) * lerp);
     m_currentParallax.setY(m_currentParallax.y() + (m_targetParallax.y() - m_currentParallax.y()) * lerp);
+    if (std::abs(m_currentParallax.x() - m_targetParallax.x()) <= 0.001 &&
+        std::abs(m_currentParallax.y() - m_targetParallax.y()) <= 0.001) {
+        m_currentParallax = m_targetParallax;
+    }
 
     // Advance particles cleanly per mode
     for (auto& pt : m_particles) {
@@ -300,6 +322,9 @@ void AmbientCanvas::tick()
     m_frameDirty = true;
     emit frameAdvanced();
     update();
+    if (m_effect == AmbientEffect::None || m_intensity == 0) {
+        updateTimerState();
+    }
 }
 
 void AmbientCanvas::seedParticles()
@@ -494,26 +519,17 @@ void AmbientCanvas::paintEvent(QPaintEvent* /*event*/)
     p.drawPixmap(0, 0, m_frameCache);
 }
 
-void AmbientCanvas::ensureFrameCache()
+void AmbientCanvas::ensureStaticLayers(const QSize& targetPx, qreal dpr)
 {
-    const qreal w = static_cast<qreal>(width());
-    const qreal h = static_cast<qreal>(height());
-    if (w <= 0.0 || h <= 0.0) {
-        m_frameCache = QPixmap();
+    if (!m_staticDirty && m_staticCacheSize == targetPx && qAbs(m_staticCacheDpr - dpr) < 0.01) {
         return;
     }
-
-    const qreal dpr = std::max(1.0, devicePixelRatioF());
-    const QSize targetPx(qMax(1, qRound(w * dpr)), qMax(1, qRound(h * dpr)));
-    if (!m_frameDirty && !m_frameCache.isNull() && m_frameCache.size() == targetPx && qAbs(m_cacheDpr - dpr) < 0.01) {
-        return;
-    }
-
-    m_frameCache = QPixmap(targetPx);
-    m_frameCache.setDevicePixelRatio(dpr);
-    m_cacheDpr = dpr;
-    m_frameDirty = false;
-
+    m_staticCacheSize = targetPx;
+    m_staticCacheDpr = dpr;
+    m_staticDirty = false;
+    const qreal w = width();
+    const qreal h = height();
+    const qreal maxDim = std::max(w, h);
     const QColor bgDeep = safeColor(m_tokens.bgDeep, QColor(QStringLiteral("#071110")));
     const QColor bgMid = safeColor(m_tokens.bgMid, QColor(QStringLiteral("#0B1F1B")));
     const QColor glow1 = safeColor(m_tokens.bgGlow1, QColor(QStringLiteral("#10B981")));
@@ -521,106 +537,125 @@ void AmbientCanvas::ensureFrameCache()
     const QColor accent2 = safeColor(m_tokens.accent2, glow2);
     const qreal intensity = static_cast<qreal>(std::clamp(m_intensity, 0, 100)) / 100.0;
 
-    QPainter p(&m_frameCache);
-    p.setRenderHint(QPainter::Antialiasing, true);
+    m_baseLayer = QPixmap(targetPx);
+    m_baseLayer.setDevicePixelRatio(dpr);
+    {
+        QPainter p(&m_baseLayer);
+        QLinearGradient base(0.0, 0.0, w, h);
+        base.setColorAt(0.0, bgDeep);
+        base.setColorAt(0.55, QColor::fromRgbF(bgDeep.redF() * 0.45f + bgMid.redF() * 0.55f,
+            bgDeep.greenF() * 0.45f + bgMid.greenF() * 0.55f, bgDeep.blueF() * 0.45f + bgMid.blueF() * 0.55f));
+        base.setColorAt(1.0, bgMid);
+        p.fillRect(rect(), base);
+    }
 
-    // 1. Rich multi-stop base gradient
-    QLinearGradient baseGrad(0.0, 0.0, w, h);
-    baseGrad.setColorAt(0.0, bgDeep);
-    baseGrad.setColorAt(0.55, QColor::fromRgbF(
-                                  bgDeep.redF() * 0.45f + bgMid.redF() * 0.55f,
-                                  bgDeep.greenF() * 0.45f + bgMid.greenF() * 0.55f,
-                                  bgDeep.blueF() * 0.45f + bgMid.blueF() * 0.55f));
-    baseGrad.setColorAt(1.0, bgMid);
-    p.fillRect(rect(), baseGrad);
-
-    // 2. Optional user wallpaper (cover-cropped with subtle parallax + theme dim veil)
+    m_wallpaperLayer = QPixmap();
     if (!m_wallpaper.isNull()) {
-        const qreal bleed = 20.0;
-        const QSizeF targetSize(w + bleed * 2.0, h + bleed * 2.0);
-        const qreal imgRatio = static_cast<qreal>(m_wallpaper.width()) / std::max(1, m_wallpaper.height());
-        const qreal tgtRatio = targetSize.width() / std::max(1.0, targetSize.height());
-
-        QSizeF drawSize;
-        if (imgRatio > tgtRatio) {
-            drawSize = QSizeF(targetSize.height() * imgRatio, targetSize.height());
-        } else {
-            drawSize = QSizeF(targetSize.width(), targetSize.width() / imgRatio);
-        }
-
-        const qreal px = -m_currentParallax.x() * 14.0;
-        const qreal py = -m_currentParallax.y() * 10.0;
-        const QRectF drawRect((w - drawSize.width()) * 0.5 + px, (h - drawSize.height()) * 0.5 + py, drawSize.width(), drawSize.height());
-
+        const QSizeF target(w + 40.0, h + 40.0);
+        m_wallpaperLayer = QPixmap(qMax(1, qRound(target.width() * dpr)), qMax(1, qRound(target.height() * dpr)));
+        m_wallpaperLayer.setDevicePixelRatio(dpr);
+        m_wallpaperLayer.fill(bgDeep);
+        QPainter p(&m_wallpaperLayer);
+        const qreal scale = std::max(target.width() / m_wallpaper.width(), target.height() / m_wallpaper.height());
+        const QSizeF scaled(m_wallpaper.width() * scale, m_wallpaper.height() * scale);
         p.setRenderHint(QPainter::SmoothPixmapTransform, true);
-        p.drawImage(drawRect, m_wallpaper);
-        p.setRenderHint(QPainter::SmoothPixmapTransform, false);
-
-        const qreal dimAlpha = static_cast<qreal>(std::clamp(m_tokens.backgroundDim, 0, 90)) / 100.0;
-        p.fillRect(rect(), withAlphaF(bgDeep, dimAlpha));
+        p.drawImage(QRectF((target.width() - scaled.width()) * 0.5, (target.height() - scaled.height()) * 0.5,
+            scaled.width(), scaled.height()), m_wallpaper);
+        p.fillRect(QRectF(QPointF(), target), withAlphaF(bgDeep, std::clamp(m_tokens.backgroundDim, 0, 90) / 100.0));
     }
 
-    // 3. Soft drifting atmospheric radial blooms (always active for depth!)
-    const qreal bloomScale = m_tokens.isDark ? (0.16 + intensity * 0.16) : (0.12 + intensity * 0.12);
-    const qreal parX = m_currentParallax.x() * 28.0;
-    const qreal parY = m_currentParallax.y() * 20.0;
-
-    auto paintBloom = [&](const QPointF& center, qreal radius, const QColor& col, qreal alpha) {
-        QRadialGradient rg(center, radius);
-        rg.setColorAt(0.0, withAlphaF(col, alpha));
-        rg.setColorAt(0.45, withAlphaF(col, alpha * 0.42));
-        rg.setColorAt(1.0, withAlphaF(col, 0.0));
+    const qreal bloomScale = m_tokens.isDark ? 0.16 + intensity * 0.16 : 0.12 + intensity * 0.12;
+    const QColor colors[] = { glow1, glow2, accent2 };
+    const qreal radii[] = { maxDim * 0.48, maxDim * 0.52, maxDim * 0.40 };
+    const qreal alphas[] = { bloomScale, bloomScale * 0.90, bloomScale * 0.65 };
+    for (size_t i = 0; i < m_bloomSprites.size(); ++i) {
+        const qreal diameter = radii[i] * 2.0;
+        auto& sprite = m_bloomSprites[i];
+        sprite = QPixmap(qMax(1, qCeil(diameter * dpr)), qMax(1, qCeil(diameter * dpr)));
+        sprite.setDevicePixelRatio(dpr);
+        sprite.fill(Qt::transparent);
+        QPainter p(&sprite);
+        p.setRenderHint(QPainter::Antialiasing, true);
+        const QPointF center(radii[i], radii[i]);
+        QRadialGradient gradient(center, radii[i]);
+        gradient.setColorAt(0.0, withAlphaF(colors[i], alphas[i]));
+        gradient.setColorAt(0.45, withAlphaF(colors[i], alphas[i] * 0.42));
+        gradient.setColorAt(1.0, withAlphaF(colors[i], 0.0));
         p.setPen(Qt::NoPen);
-        p.setBrush(rg);
-        p.drawEllipse(center, radius, radius);
-    };
-
-    const qreal maxDim = std::max(w, h);
-    paintBloom(QPointF(w * (0.24 + 0.07 * std::sin(m_time * 0.21)) + parX, h * (0.28 + 0.06 * std::cos(m_time * 0.17)) + parY),
-               maxDim * 0.48, glow1, bloomScale);
-    paintBloom(QPointF(w * (0.78 + 0.06 * std::cos(m_time * 0.19)) - parX * 0.8, h * (0.68 + 0.08 * std::sin(m_time * 0.15)) - parY * 0.8),
-               maxDim * 0.52, glow2, bloomScale * 0.90);
-    paintBloom(QPointF(w * (0.52 + 0.09 * std::sin(m_time * 0.13 + 1.4)) + parX * 0.4, h * (0.90 + 0.04 * std::cos(m_time * 0.23)) + parY * 0.4),
-               maxDim * 0.40, accent2, bloomScale * 0.65);
-
-    // 4. Selectable live ambient effect layer
-    if (intensity > 0.01) {
-        switch (m_effect) {
-            case AmbientEffect::Aurora:
-                paintAurora(p, w, h, intensity);
-                break;
-            case AmbientEffect::Voxels:
-                paintVoxels(p, w, h, intensity);
-                break;
-            case AmbientEffect::Embers:
-                paintEmbers(p, w, h, intensity);
-                break;
-            case AmbientEffect::Starfield:
-                paintStarfield(p, w, h, intensity);
-                break;
-            case AmbientEffect::Frost:
-                paintFrost(p, w, h, intensity);
-                break;
-            case AmbientEffect::CyberGrid:
-                paintCyberGrid(p, w, h, intensity);
-                break;
-            case AmbientEffect::NewYear:
-                paintNewYear(p, w, h, intensity);
-                break;
-            case AmbientEffect::None:
-                break;
-        }
+        p.setBrush(gradient);
+        p.drawEllipse(center, radii[i], radii[i]);
     }
 
-    // 5. Subtle edge vignette on dark themes to ground foreground glass panels
+    m_vignetteLayer = QPixmap();
     if (m_tokens.isDark) {
-        QRadialGradient vig(QPointF(w * 0.5, h * 0.48), maxDim * 0.72);
-        vig.setColorAt(0.0, QColor(0, 0, 0, 0));
-        vig.setColorAt(0.75, QColor(0, 0, 0, 18));
-        vig.setColorAt(1.0, QColor(0, 0, 0, 78));
-        p.fillRect(rect(), vig);
+        m_vignetteLayer = QPixmap(targetPx);
+        m_vignetteLayer.setDevicePixelRatio(dpr);
+        m_vignetteLayer.fill(Qt::transparent);
+        QPainter p(&m_vignetteLayer);
+        QRadialGradient vignette(QPointF(w * 0.5, h * 0.48), maxDim * 0.72);
+        vignette.setColorAt(0.0, QColor(0, 0, 0, 0));
+        vignette.setColorAt(0.75, QColor(0, 0, 0, 18));
+        vignette.setColorAt(1.0, QColor(0, 0, 0, 78));
+        p.fillRect(rect(), vignette);
     }
 }
+
+void AmbientCanvas::ensureFrameCache()
+{
+    const qreal w = width();
+    const qreal h = height();
+    if (w <= 0.0 || h <= 0.0) {
+        m_frameCache = QPixmap();
+        return;
+    }
+    const qreal dpr = std::max(1.0, devicePixelRatioF());
+    const QSize targetPx(qMax(1, qRound(w * dpr)), qMax(1, qRound(h * dpr)));
+    if (!m_frameDirty && !m_frameCache.isNull() && m_frameCache.size() == targetPx && qAbs(m_cacheDpr - dpr) < 0.01) {
+        return;
+    }
+    ensureStaticLayers(targetPx, dpr);
+    if (m_frameCache.isNull() || m_frameCache.size() != targetPx || qAbs(m_cacheDpr - dpr) >= 0.01) {
+        m_frameCache = QPixmap(targetPx);
+        m_frameCache.setDevicePixelRatio(dpr);
+    }
+    m_cacheDpr = dpr;
+    m_frameDirty = false;
+    QPainter p(&m_frameCache);
+    p.setRenderHint(QPainter::Antialiasing, true);
+    p.drawPixmap(0, 0, m_baseLayer);
+    if (!m_wallpaperLayer.isNull()) {
+        p.drawPixmap(QPointF(-20.0 - m_currentParallax.x() * 14.0, -20.0 - m_currentParallax.y() * 10.0), m_wallpaperLayer);
+    }
+    const qreal maxDim = std::max(w, h);
+    const qreal parX = m_currentParallax.x() * 28.0;
+    const qreal parY = m_currentParallax.y() * 20.0;
+    const QPointF centers[] = {
+        QPointF(w * (0.24 + 0.07 * std::sin(m_time * 0.21)) + parX, h * (0.28 + 0.06 * std::cos(m_time * 0.17)) + parY),
+        QPointF(w * (0.78 + 0.06 * std::cos(m_time * 0.19)) - parX * 0.8, h * (0.68 + 0.08 * std::sin(m_time * 0.15)) - parY * 0.8),
+        QPointF(w * (0.52 + 0.09 * std::sin(m_time * 0.13 + 1.4)) + parX * 0.4, h * (0.90 + 0.04 * std::cos(m_time * 0.23)) + parY * 0.4)
+    };
+    const qreal radii[] = { maxDim * 0.48, maxDim * 0.52, maxDim * 0.40 };
+    for (size_t i = 0; i < m_bloomSprites.size(); ++i) {
+        p.drawPixmap(centers[i] - QPointF(radii[i], radii[i]), m_bloomSprites[i]);
+    }
+    const qreal intensity = static_cast<qreal>(std::clamp(m_intensity, 0, 100)) / 100.0;
+    if (intensity > 0.01) {
+        switch (m_effect) {
+            case AmbientEffect::Aurora: paintAurora(p, w, h, intensity); break;
+            case AmbientEffect::Voxels: paintVoxels(p, w, h, intensity); break;
+            case AmbientEffect::Embers: paintEmbers(p, w, h, intensity); break;
+            case AmbientEffect::Starfield: paintStarfield(p, w, h, intensity); break;
+            case AmbientEffect::Frost: paintFrost(p, w, h, intensity); break;
+            case AmbientEffect::CyberGrid: paintCyberGrid(p, w, h, intensity); break;
+            case AmbientEffect::NewYear: paintNewYear(p, w, h, intensity); break;
+            case AmbientEffect::None: break;
+        }
+    }
+    if (!m_vignetteLayer.isNull()) {
+        p.drawPixmap(0, 0, m_vignetteLayer);
+    }
+}
+
 
 void AmbientCanvas::paintAurora(QPainter& p, qreal w, qreal h, qreal intensity)
 {

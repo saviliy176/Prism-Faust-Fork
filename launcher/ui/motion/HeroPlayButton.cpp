@@ -61,9 +61,24 @@ HeroPlayButton::HeroPlayButton(QWidget* parent) : QWidget(parent)
 
     auto* timer = new QTimer(this);
     timer->setTimerType(Qt::PreciseTimer);
-    timer->setInterval(16);
+    timer->setObjectName(QStringLiteral("FaustPlayFrameTimer"));
     m_timer = timer;
     connect(timer, &QTimer::timeout, this, &HeroPlayButton::tick);
+
+    auto* idle = new QTimer(this);
+    idle->setObjectName(QStringLiteral("FaustPlayIdleTimer"));
+    idle->setSingleShot(true);
+    idle->setInterval(4200);
+    m_idleTimer = idle;
+    connect(idle, &QTimer::timeout, this, [this] {
+        if (window()->isActiveWindow() && MotionSystem::frameIntervalMs(this) > 0 &&
+            MotionSystem::shouldAnimate() && !m_tokens.reducedMotion && m_state == State::Ready) {
+            m_sheenPos = 0.0;
+            ensureAnimationRunning();
+            update();
+        }
+    });
+    MotionSystem::watchWindowState(this, [this] { ensureAnimationRunning(); });
 }
 
 HeroPlayButton::~HeroPlayButton()
@@ -152,6 +167,9 @@ void HeroPlayButton::hideEvent(QHideEvent* event)
     if (m_timer) {
         m_timer->stop();
     }
+    if (m_idleTimer) {
+        m_idleTimer->stop();
+    }
     QWidget::hideEvent(event);
 }
 
@@ -160,12 +178,15 @@ void HeroPlayButton::ensureAnimationRunning()
     if (!m_timer) {
         return;
     }
-    if (!isVisible()) {
+    const int interval = MotionSystem::frameIntervalMs(this, m_state == State::Ready ? 60 : 30);
+    if (interval == 0) {
         m_timer->stop();
+        m_idleTimer->stop();
         return;
     }
-    if (!MotionSystem::shouldAnimate()) {
+    if (!MotionSystem::shouldAnimate() || m_tokens.reducedMotion || m_tokens.animationSpeed <= 0.0) {
         m_timer->stop();
+        m_idleTimer->stop();
         m_hoverProg = m_hovered ? 1.0 : 0.0;
         m_pressProg = m_pressed ? 1.0 : 0.0;
         m_sheenPos = -1.0;
@@ -173,23 +194,38 @@ void HeroPlayButton::ensureAnimationRunning()
         return;
     }
 
-    const bool needContinuous = (m_state == State::Ready || m_state == State::Launching || m_state == State::Running);
+    const bool needContinuous = (m_state == State::Launching || m_state == State::Running);
     const bool needTransient = (m_hoverProg != (m_hovered ? 1.0 : 0.0)) || (m_pressProg != (m_pressed ? 1.0 : 0.0)) ||
                                (m_sheenPos >= 0.0) || (m_rippleProg >= 0.0);
     if (needContinuous || needTransient) {
+        m_idleTimer->stop();
+        if (m_timer->interval() != interval) {
+            m_timer->setInterval(interval);
+        }
         if (!m_timer->isActive()) {
             m_clock.start();
             m_timer->start();
         }
     } else {
         m_timer->stop();
+        if (m_state == State::Ready && window()->isActiveWindow()) {
+            if (!m_idleTimer->isActive()) {
+                m_idleTimer->start();
+            }
+        } else {
+            m_idleTimer->stop();
+        }
     }
 }
 
 void HeroPlayButton::tick()
 {
+    if (MotionSystem::frameIntervalMs(this) == 0) {
+        ensureAnimationRunning();
+        return;
+    }
     const qreal rawDt = m_clock.isValid() ? static_cast<qreal>(m_clock.restart()) / 1000.0 : 0.016;
-    const qreal dt = std::clamp(rawDt, 0.0, 0.05) * MotionSystem::speedFactor();
+    const qreal dt = std::clamp(rawDt, 0.0, 0.25) * MotionSystem::speedFactor();
     if (dt <= 0.0) {
         ensureAnimationRunning();
         update();
@@ -216,12 +252,6 @@ void HeroPlayButton::tick()
         m_sheenPos += dt * 1.45;
         if (m_sheenPos > 1.35) {
             m_sheenPos = -1.0;
-            m_idleSheenWait = 4.2;
-        }
-    } else if (m_state == State::Ready) {
-        m_idleSheenWait -= dt;
-        if (m_idleSheenWait <= 0.0) {
-            m_sheenPos = 0.0;
         }
     }
 
@@ -235,9 +265,7 @@ void HeroPlayButton::tick()
 
     update();
 
-    if (m_state == State::Disabled && m_hoverProg == 0.0 && m_pressProg == 0.0 && m_sheenPos < 0.0 && m_rippleProg < 0.0) {
-        m_timer->stop();
-    }
+    ensureAnimationRunning();
 }
 
 void HeroPlayButton::enterEvent(QEnterEvent* event)

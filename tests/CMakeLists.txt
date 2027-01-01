@@ -54,6 +54,16 @@ foreach(test ${TEST_NAMES})
     add_test(NAME ${display_name} COMMAND LauncherTests ${test})
 endforeach()
 
+add_executable(MotionSchedulingTests MotionScheduling_test.cpp)
+target_link_libraries(MotionSchedulingTests PRIVATE Launcher_logic Qt${QT_VERSION_MAJOR}::Test Qt${QT_VERSION_MAJOR}::Widgets)
+target_compile_definitions(MotionSchedulingTests PRIVATE QT_FORCE_ASSERTS)
+ecm_mark_as_test(MotionSchedulingTests)
+add_test(NAME MotionScheduling COMMAND MotionSchedulingTests)
+set_tests_properties(MotionScheduling PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
+
+add_executable(MotionPerformanceProbe MotionPerformanceProbe.cpp)
+target_link_libraries(MotionPerformanceProbe PRIVATE Launcher_logic Qt${QT_VERSION_MAJOR}::Widgets)
+
 #[[
 # TODO(@getchoo): Use this when we can use CMake 4.4 as our minimum version....one day
 discover_tests(
