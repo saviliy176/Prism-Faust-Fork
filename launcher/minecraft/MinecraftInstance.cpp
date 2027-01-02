@@ -778,7 +778,10 @@ QStringList MinecraftInstance::processMinecraftArgs(AuthSessionPtr session, Mine
     if (targetToJoin) {
         if (!targetToJoin->address.isEmpty()) {
             if (profile->hasTrait("feature:is_quick_play_multiplayer")) {
-                args << "--quickPlayMultiplayer" << targetToJoin->address + ':' + QString::number(targetToJoin->port);
+                const QString addr = (targetToJoin->address.contains(QLatin1Char(':')) && !targetToJoin->address.startsWith(QLatin1Char('[')))
+                                         ? (QLatin1Char('[') + targetToJoin->address + QLatin1Char(']'))
+                                         : targetToJoin->address;
+                args << "--quickPlayMultiplayer" << addr + QLatin1Char(':') + QString::number(targetToJoin->port);
             } else {
                 args << "--server" << targetToJoin->address;
                 args << "--port" << QString::number(targetToJoin->port);

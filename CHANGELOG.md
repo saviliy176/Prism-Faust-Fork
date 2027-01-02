@@ -1,5 +1,14 @@
 # Changelog
 
+## 12.0.8
+
+- **Serverless Play Together (`Tools → Play Together`)**: automatic LAN port detection (EN/RU, via `LaunchTask::logLineAdded`), multi-NIC **UPnP IGD** port forwarding with synchronous exit cleanup, **Global IPv6**, **Radmin VPN**, **Tailscale**, **ZeroTier**, **Hamachi**, and local LAN discovery with CGNAT warnings.
+- **Self-contained `faust://join/...` deep-links**: automatic Windows `HKCU\Software\Classes\faust` protocol registration, live preview, instance auto-matching, and cross-version auto-join (fixes IPv6 bracketing for `--quickPlayMultiplayer` in both `MinecraftInstance.cpp` and `StandardLauncher.java`).
+- **Required Administrator launch (Windows UAC)**: embedded `requireAdministrator` manifest plus runtime `TokenElevation` / `runas` guard with loop protection.
+- **QA hardening & tests**: bounded `LocalPeer` header read timeout, CRLF-safe `SOAPAction`, per-instance stop watchers, manual-stop suppression, and `Qt::PlainText` UI escaping. **31/31 CTest suites pass** (including new `LanShare` suite).
+
+[Release notes](docs/releases/12.0.8.md)
+
 ## 12.0.7
 
 - **Shared packs by invitation code**: install an isolated instance from a public GitHub repository without requiring the recipient to sign in to GitHub.

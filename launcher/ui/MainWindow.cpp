@@ -76,6 +76,7 @@
 #include <QMouseEvent>
 #include <QPainter>
 #include <QPainterPath>
+#include <QPointer>
 #include <QProgressDialog>
 #include <QSet>
 #include <QShortcut>
@@ -83,6 +84,7 @@
 #include <QStackedWidget>
 #include <QStatusBar>
 #include <QTextEdit>
+#include <QTimer>
 #include <QToolBar>
 #include <QToolButton>
 #include <QVBoxLayout>
@@ -127,6 +129,7 @@
 #include "ui/instanceview/InstanceView.h"
 #include "ui/motion/FaustAudio.h"
 #include "ui/shell/DownloadSourceDialog.h"
+#include "ui/shell/LanShareDialog.h"
 #include "ui/shell/PackSharingDialog.h"
 #include "ui/motion/ThemeCrossfadeOverlay.h"
 #include "ui/motion/ToastNotification.h"
@@ -139,7 +142,10 @@
 #include "ui/themes/ThemeManager.h"
 #include "ui/widgets/EditableLabel.h"
 
+#include "lan/LanInvite.h"
+#include "lan/LanShareService.h"
 #include "minecraft/PackProfile.h"
+#include "minecraft/launch/MinecraftTarget.h"
 #include "minecraft/VersionFile.h"
 #include "minecraft/WorldList.h"
 #include "minecraft/mod/ModFolderModel.h"
@@ -170,6 +176,124 @@ QString profileInUseFilter(const QString& profile, bool used)
     } else {
         return profile;
     }
+}
+
+QString lanInstanceMcVersion(MinecraftInstance* mc)
+{
+    if (!mc) {
+        return {};
+    }
+    if (PackProfile* profile = mc->getPackProfile()) {
+        return profile->getComponentVersion(QStringLiteral("net.minecraft"));
+    }
+    return {};
+}
+
+QString lanInstanceLoader(MinecraftInstance* mc)
+{
+    if (!mc) {
+        return {};
+    }
+    if (PackProfile* profile = mc->getPackProfile()) {
+        if (!profile->getComponentVersion(QStringLiteral("net.neoforged")).isEmpty()) {
+            return QStringLiteral("NeoForge");
+        }
+        if (!profile->getComponentVersion(QStringLiteral("net.minecraftforge")).isEmpty()) {
+            return QStringLiteral("Forge");
+        }
+        if (!profile->getComponentVersion(QStringLiteral("org.quiltmc.quilt-loader")).isEmpty()) {
+            return QStringLiteral("Quilt");
+        }
+        if (!profile->getComponentVersion(QStringLiteral("net.fabricmc.fabric-loader")).isEmpty()) {
+            return QStringLiteral("Fabric");
+        }
+        return QStringLiteral("Vanilla");
+    }
+    return {};
+}
+
+QString lanDefaultPlayerName()
+{
+    if (auto* accounts = APPLICATION->accounts()) {
+        if (auto acc = accounts->defaultAccount()) {
+            return acc->displayName();
+        }
+    }
+    return {};
+}
+
+void attachLanWatcherToInstance(MainWindow* owner, MinecraftInstance* inst)
+{
+    if (!owner || !inst) {
+        return;
+    }
+    if (inst->property("_faustLanWatched").toBool()) {
+        return;
+    }
+    inst->setProperty("_faustLanWatched", true);
+
+    auto attachTask = [inst](LaunchTask* task) {
+        if (!task) {
+            return;
+        }
+        FaustLan::LanShareService::instance()->attachLaunchTask(
+            inst->id(),
+            inst->name(),
+            lanInstanceMcVersion(inst),
+            lanInstanceLoader(inst),
+            lanDefaultPlayerName(),
+            task);
+    };
+
+    QObject::connect(inst, &BaseInstance::launchTaskChanged, owner, attachTask);
+    if (LaunchTask* existing = inst->getLaunchTask()) {
+        attachTask(existing);
+    }
+}
+
+void openLanShareDialog(MainWindow* owner, LanShareDialog::Tab tab, const QString& invite = QString())
+{
+    if (!owner) {
+        return;
+    }
+    static QPointer<LanShareDialog> activeDialog;
+    if (activeDialog) {
+        activeDialog->setTab(tab);
+        if (!invite.trimmed().isEmpty()) {
+            activeDialog->setJoinInput(invite);
+        }
+        activeDialog->raise();
+        activeDialog->activateWindow();
+        return;
+    }
+    LanShareDialog dialog(tab, invite, owner);
+    activeDialog = &dialog;
+    QObject::connect(&dialog, &LanShareDialog::joinRequested, owner,
+                     [owner](const QString& instanceId, const QString& host, quint16 port) {
+                         auto* inst = APPLICATION->instances()->getInstanceById(instanceId);
+                         if (!inst) {
+                             ToastNotification::showMessage(
+                                 owner, QObject::tr("Selected instance was not found."), ToastKind::Error, 3200);
+                             return;
+                         }
+                         const QString cleanHost = host.trimmed();
+                         const bool isIpv6 = cleanHost.contains(QLatin1Char(':')) && !cleanHost.startsWith(QLatin1Char('['));
+                         const QString hostPort = isIpv6 ? QStringLiteral("[%1]:%2").arg(cleanHost).arg(port)
+                                                         : QStringLiteral("%1:%2").arg(cleanHost).arg(port);
+                         auto target = std::make_shared<MinecraftTarget>(MinecraftTarget::parse(hostPort, false));
+                         if (APPLICATION->launch(inst, LaunchMode::Normal, target)) {
+                             ToastNotification::showMessage(
+                                 owner,
+                                 QObject::tr("Launching %1 \u2192 %2").arg(inst->name(), hostPort),
+                                 ToastKind::Success,
+                                 3200);
+                         } else {
+                             ToastNotification::showMessage(
+                                 owner, QObject::tr("Could not launch %1.").arg(inst->name()), ToastKind::Error, 3200);
+                         }
+                     });
+    dialog.exec();
+    activeDialog.clear();
 }
 
 class KeycapHintBar : public QWidget {
@@ -1319,6 +1443,33 @@ MainWindow::MainWindow(QWidget* parent) : QMainWindow(parent), ui(new Ui::MainWi
     // handle newly added instances
     connect(APPLICATION->instances(), &InstanceList::instanceSelectRequest, this, &MainWindow::instanceSelectRequest);
 
+    // Watch all instances for LAN world hosting messages
+    if (auto* instances = APPLICATION->instances()) {
+        for (int i = 0; i < instances->count(); ++i) {
+            attachLanWatcherToInstance(this, instances->at(i));
+        }
+        connect(instances, &QAbstractItemModel::rowsInserted, this, [this, instances](const QModelIndex&, int first, int last) {
+            for (int i = first; i <= last; ++i) {
+                if (i >= 0 && i < instances->count()) {
+                    attachLanWatcherToInstance(this, instances->at(i));
+                }
+            }
+        });
+        connect(instances, &QAbstractItemModel::modelReset, this, [this, instances] {
+            for (int i = 0; i < instances->count(); ++i) {
+                attachLanWatcherToInstance(this, instances->at(i));
+            }
+        });
+    }
+    connect(FaustLan::LanShareService::instance(), &FaustLan::LanShareService::lanPortDetected, this,
+            [this](const QString&, quint16 port, const QString&) {
+                ToastNotification::showMessage(
+                    this,
+                    tr("LAN world on port %1 — invite link ready in Tools → Play Together").arg(port),
+                    ToastKind::Success,
+                    4200);
+            });
+
     // When the global settings page closes, we want to know about it and update our state
     connect(APPLICATION, &Application::globalSettingsApplied, this, &MainWindow::globalSettingsClosed);
 
@@ -1949,6 +2100,14 @@ void MainWindow::processURLs(QList<QUrl> urls)
         QMap<QString, QString> extra_info;
         QUrl local_url;
         if (!url.isLocalFile()) {  // download the remote resource and identify
+            if (url.scheme().compare(QStringLiteral("faust"), Qt::CaseInsensitive) == 0) {
+                const QString inviteUrl = url.toString();
+                QTimer::singleShot(0, this, [this, inviteUrl] {
+                    openLanShareDialog(this, LanShareDialog::Tab::Join, inviteUrl);
+                });
+                continue;
+            }
+
             if (url.scheme().compare("modrinth", Qt::CaseInsensitive) == 0) {
                 const auto packId = ModrinthAPI::getModpackIdFromUrl(url);
                 if (!packId.isEmpty()) {
@@ -3130,6 +3289,10 @@ void MainWindow::initFaustShell()
     actions.copySelected = [this] { on_actionCopyInstance_triggered(); };
     actions.exportSelected = [this] { on_actionExportInstance_triggered(); };
     actions.sharedPacks = [this] { openPackSharing(); };
+    actions.lanShare = [this] {
+        const bool hosting = FaustLan::LanShareService::instance()->session().active;
+        openLanShareDialog(this, hosting ? LanShareDialog::Tab::Host : LanShareDialog::Tab::Join);
+    };
     actions.createShortcutSelected = [this] { on_actionCreateInstanceShortcut_triggered(); };
     actions.changeIconSelected = [this] { on_actionChangeInstIcon_triggered(); };
     actions.renameSelected = [this] {

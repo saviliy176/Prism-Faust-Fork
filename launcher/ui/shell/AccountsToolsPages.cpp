@@ -33,6 +33,7 @@
 #include <functional>
 
 #include "Application.h"
+#include "lan/LanShareService.h"
 #include "meta/DirectMojangProvider.h"
 #include "minecraft/auth/AccountList.h"
 #include "minecraft/auth/MinecraftAccount.h"
@@ -773,6 +774,8 @@ ToolsPage::ToolsPage(QWidget* parent) : QWidget(parent)
     m_scroll->setWidget(m_container);
     root->addWidget(m_scroll, 1);
 
+    connect(FaustLan::LanShareService::instance(), &FaustLan::LanShareService::sessionChanged, this, [this] { rebuildHub(); });
+
     applyDesignTokens(m_tokens);
 }
 
@@ -901,7 +904,13 @@ void ToolsPage::rebuildHub()
         m_body->addLayout(grid);
     };
 
+    const auto lanSession = FaustLan::LanShareService::instance()->session();
+    const bool lanHosting = lanSession.active && lanSession.lanPort > 0;
+    const QString lanSubtitle = lanHosting ? tr("Hosting :%1").arg(lanSession.lanPort) : tr("Host or join LAN worlds");
+    const QColor lanTint = lanHosting ? m_tokens.positive : m_tokens.accent2;
+
     addGroup(tr("Discover & Manage"), {
+        { FaustIcons::Icon::User, tr("Play Together"), lanSubtitle, lanTint, [this] { emit lanShareClicked(); } },
         { FaustIcons::Icon::Export, tr("Shared Packs"), tr("Invite codes, updates & rollback"), m_tokens.positive, [this] { emit sharedPacksClicked(); } },
         { FaustIcons::Icon::Plus, tr("New Instance"), tr("Create vanilla or import modpacks"), m_tokens.accent, [this] { emit addInstanceClicked(); } },
         { FaustIcons::Icon::Settings, tr("Launcher Settings"), tr("Java, memory, network & defaults"), m_tokens.accent2, [this] { emit openSettingsClicked(); } },

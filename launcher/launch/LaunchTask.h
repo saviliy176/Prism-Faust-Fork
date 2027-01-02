@@ -104,6 +104,8 @@ class LaunchTask : public Task {
 
     void requestLogging();
 
+    void logLineAdded(const QString& line, MessageLevel level);
+
    public slots:
     void onLogLines(const QStringList& lines, MessageLevel defaultLevel = MessageLevel::Launcher);
     void onLogLine(QString line, MessageLevel defaultLevel = MessageLevel::Launcher);

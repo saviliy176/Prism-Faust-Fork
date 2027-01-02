@@ -198,7 +198,11 @@ void LocalPeer::receiveConnection()
     }
 
     while (socket->bytesAvailable() < static_cast<int>(sizeof(quint32))) {
-        socket->waitForReadyRead();
+        if (socket->state() != QLocalSocket::ConnectedState || !socket->waitForReadyRead(3000)) {
+            qWarning("QtLocalPeer: Timed out or disconnected waiting for message header");
+            delete socket;
+            return;
+        }
     }
     QDataStream ds(socket);
     QByteArray uMsg;

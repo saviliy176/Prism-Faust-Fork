@@ -82,6 +82,9 @@
 
 #include "ui/themes/ThemeManager.h"
 
+#include "lan/LanInvite.h"
+#include "lan/LanShareService.h"
+
 #include "ApplicationMessage.h"
 
 #include <algorithm>
@@ -474,7 +477,10 @@ Application::Application(int& argc, char** argv) : QApplication(argc, argv)
                         ApplicationMessage import;
                         import.command = "import";
                         import.args.insert("url", url.toString());
-                        sentMessage = m_peerInstance->sendMessage(import.serialize(), timeout);
+                        sentMessage = sentMessage && m_peerInstance->sendMessage(import.serialize(), timeout);
+                        if (!sentMessage) {
+                            break;
+                        }
                     }
                 }
             } else {
@@ -1127,6 +1133,7 @@ Application::Application(int& argc, char** argv) : QApplication(argc, argv)
 #endif
 
     connect(this, &Application::aboutToQuit, this, [this]() {
+        FaustLan::LanShareService::instance()->stopHostingSync(600);
         if (m_instances) {
             // save any remaining instance state
             m_instances->saveNow();
@@ -1489,6 +1496,17 @@ void Application::performMainStartupAction()
         FS::deletePath(tempRoot);
     }
 
+#ifdef Q_OS_WIN32
+    if (!FaustLan::LanShareService::isProtocolRegistered()) {
+        QString err;
+        if (!FaustLan::LanShareService::registerProtocolHandler(&err)) {
+            qWarning() << "Failed to register faust:// protocol handler:" << err;
+        } else {
+            qDebug() << "<> Registered faust:// protocol handler.";
+        }
+    }
+#endif
+
     if (!m_urlsToImport.isEmpty()) {
         qDebug() << "<> Importing from url:" << m_urlsToImport;
         m_mainWindow->processURLs(m_urlsToImport);
@@ -1523,7 +1541,10 @@ void Application::messageReceived(const QByteArray& message)
         bool isLoginAtempt = false;
         if (command == "import") {
             QString url = received.args["url"];
-            isLoginAtempt = !url.isEmpty() && normalizeImportUrl(url).scheme() == BuildConfig.LAUNCHER_APP_BINARY_NAME;
+            const QString scheme = url.isEmpty() ? QString() : normalizeImportUrl(url).scheme();
+            isLoginAtempt =
+                !scheme.isEmpty() && (scheme == BuildConfig.LAUNCHER_APP_BINARY_NAME ||
+                                      scheme.compare(QStringLiteral("faust"), Qt::CaseInsensitive) == 0);
         }
         if (!isLoginAtempt) {
             qDebug() << "Received message" << message << "while still initializing. It will be ignored.";
@@ -2112,6 +2133,20 @@ void Application::triggerUpdateCheck()
 
 QUrl Application::normalizeImportUrl(const QString& url)
 {
+    const QString trimmed = url.trimmed();
+    if (trimmed.startsWith(QLatin1String("faust://"), Qt::CaseInsensitive)) {
+        const QString rest = trimmed.mid(8);
+        if (rest.startsWith(QLatin1String("join/"), Qt::CaseInsensitive)) {
+            return QUrl(QStringLiteral("faust://join/") + rest.mid(5));
+        }
+        if (rest.contains(QLatin1Char('?'))) {
+            return QUrl(trimmed);
+        }
+        if (rest.startsWith(QLatin1Char('/'))) {
+            return QUrl(QStringLiteral("faust://join/") + rest.mid(1));
+        }
+        return QUrl(QStringLiteral("faust://join/") + rest);
+    }
     auto localFile = QFileInfo(url);
     if (localFile.exists()) {
         return QUrl::fromLocalFile(localFile.absoluteFilePath());

@@ -85,7 +85,10 @@ public final class StandardLauncher extends AbstractLauncher {
             if (quickPlayMultiplayerSupported) {
                 // as of 23w14a
                 gameArgs.add("--quickPlayMultiplayer");
-                gameArgs.add(serverAddress + ':' + serverPort);
+                String host = (serverAddress.indexOf(':') >= 0 && !serverAddress.startsWith("["))
+                    ? "[" + serverAddress + "]"
+                    : serverAddress;
+                gameArgs.add(host + ":" + serverPort);
             } else {
                 gameArgs.add("--server");
                 gameArgs.add(serverAddress);

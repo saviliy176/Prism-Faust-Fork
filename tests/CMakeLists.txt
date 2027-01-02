@@ -31,6 +31,7 @@ set(TEST_SOURCES
     SharedPackArchive_test.cpp
     SharedPackProfile_test.cpp
     GitHubPackService_test.cpp
+    LanShare_test.cpp
 )
 
 # NOTE(@getchoo): Very funny way of aliasing the Qt generated `main` test functions to respective filenames

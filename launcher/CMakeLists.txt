@@ -1291,6 +1291,10 @@ target_sources(Launcher_logic PRIVATE
     sharing/GitHubCredentialStore.cpp sharing/GitHubCredentialStore.h
     sharing/PackSharingController.cpp sharing/PackSharingController.h
     ui/shell/PackSharingDialog.cpp ui/shell/PackSharingDialog.h
+    lan/LanInvite.cpp lan/LanInvite.h
+    lan/UpnpPortMapper.cpp lan/UpnpPortMapper.h
+    lan/LanShareService.cpp lan/LanShareService.h
+    ui/shell/LanShareDialog.cpp ui/shell/LanShareDialog.h
 )
 target_include_directories(Launcher_logic PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
 target_compile_definitions(Launcher_logic PUBLIC LAUNCHER_APPLICATION)
@@ -1350,7 +1354,7 @@ target_link_libraries(Launcher_logic
     Launcher_rainbow
 )
 if(WIN32)
-    target_link_libraries(Launcher_logic dwmapi winmm advapi32)
+    target_link_libraries(Launcher_logic dwmapi winmm advapi32 ws2_32 iphlpapi shell32)
 endif()
 if (TARGET ${Launcher_QT_DBUS})
     target_compile_definitions(Launcher_logic PUBLIC WITH_QTDBUS)

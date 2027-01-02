@@ -4,7 +4,18 @@ A **vibe-coded** fork of [Prism Launcher](https://github.com/PrismLauncher/Prism
 
 > **Heads up:** This fork was heavily vibe-coded with AI assistance. Expect bold visuals, rapid iteration, and the occasional quirk — PRs and bug reports are welcome.
 
-## New in `v12.0.7-faust`: Shared Packs by Invitation Code
+## New in `v12.0.8-faust`: Serverless Play Together & Required Admin Launch
+
+- **Play Together (`Tools → Play Together`)** — Host or join Minecraft LAN worlds without a VPS across all versions (`legacy → 26.x`, including plain Vanilla):
+  - Automatically detects the LAN port from live game logs (`LaunchTask::logLineAdded`, EN & RU, protected against chat/mod false positives).
+  - Direct connectivity via multi-NIC **UPnP IGD** auto-port-forwarding (with synchronous cleanup on exit), **Global IPv6**, **Radmin VPN**, **Tailscale** (IPv4 + IPv6), **ZeroTier**, **Hamachi**, or local LAN, with explicit CGNAT detection.
+  - Self-contained **`faust://join/...`** invite links with automatic Windows protocol registration, live preview, instance auto-matching, and **fixed IPv6 bracketing** for `--quickPlayMultiplayer` (`1.20+`).
+- **Required Administrator Launch (Windows UAC)** — Embedded `requireAdministrator` manifest (verified inside `PrismForkByFaust.exe`) plus runtime `TokenElevation` / `runas` guard in `main.cpp`.
+- **QA Hardening** — Fixed 27 audited items including `LocalPeer` non-blocking read timeout, CRLF-safe UPnP `SOAPAction`, per-instance stop watchers, and `Qt::PlainText` tooltips. All **31/31 CTest suites pass**.
+
+Download: [PrismForkByFaust-12.0.8-win64.zip](https://github.com/saviliy176/Prism-Faust-Fork/releases/download/v12.0.8-faust/PrismForkByFaust-12.0.8-win64.zip). See [12.0.8 release notes](docs/releases/12.0.8.md) and [CHANGELOG.md](CHANGELOG.md).
+
+## Previous Release — `v12.0.7-faust`: Shared Packs by Invitation Code
 
 You can now share a Minecraft modpack with a single code: the author publishes selected files to GitHub Releases, and friends install an isolated instance directly inside the launcher. This release supports **public GitHub repositories**; private packs are not supported. Recipients do not need a GitHub account or token to install a published pack.
 

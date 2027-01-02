@@ -266,6 +266,9 @@ FaustShell::FaustShell(ShellActions actions, QWidget* parent)
     connect(m_toolsPage, &ToolsPage::sharedPacksClicked, this, [this] {
         if (m_actions.sharedPacks) m_actions.sharedPacks();
     });
+    connect(m_toolsPage, &ToolsPage::lanShareClicked, this, [this] {
+        if (m_actions.lanShare) m_actions.lanShare();
+    });
     connect(m_toolsPage, &ToolsPage::openSettingsClicked, this, [this] {
         if (m_actions.openSettings) {
             m_actions.openSettings();
