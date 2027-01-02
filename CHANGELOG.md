@@ -2,19 +2,19 @@
 
 ## 12.0.7
 
-- **Сборки по коду приглашения**: установка отдельного экземпляра из публичного репозитория GitHub без входа в GitHub у получателя.
-- **Предпросмотр перед установкой**: название, описание, необязательные обложка и адрес сервера, версия Minecraft, компоненты, ревизия, количество и размер файлов.
-- **Публикация из лаунчера**: явный выбор модов, конфигурации, ресурспаков и шейдерпаков; новая ревизия существующей сборки сохраняет её код приглашения.
-- **Подключение GitHub**: токен с доступом к выбранному репозиторию, существующий вход через Git Credential Manager и необязательное сохранение подключения в диспетчере учётных данных Windows. Сохранение изначально выключено.
-- **Управляемые обновления**: просмотр добавлений, изменений, удалений, локальных правок и конфликтов до применения. Новые версии устанавливаются по запросу пользователя.
-- **Снимки и откат**: перед обновлением сохраняется состояние управляемых файлов; восстановление предыдущей версии не затрагивает миры и сохранения.
-- **Новое окно Pack invitations**: три вкладки, оформление в текущей теме, короткие переходы, прогресс и отмена с безопасным завершением текущего дискового шага.
-- **Согласованное обновление экземпляра**: запуск блокируется на время изменения файлов, а профиль компонентов перечитывается с диска без записи устаревших данных поверх обновления.
-- **Свежие данные GitHub**: проверка ревизий обходит устаревший кеш списка релизов после публикации новой версии сборки.
+- **Shared packs by invitation code**: install an isolated instance from a public GitHub repository without requiring the recipient to sign in to GitHub.
+- **Preview before installing**: view the title, description, optional cover image and server address, Minecraft version, components, revision, file count, and total size.
+- **Publish from the launcher**: explicitly choose mods, config files, resource packs, and shader packs; publishing a new revision keeps the same invitation code.
+- **GitHub authentication**: supports a scoped token, an existing Git Credential Manager sign-in, and optional Windows Credential Manager storage (off by default).
+- **Managed updates**: inspect added, modified, and removed files, local edits, and conflicts before applying. Updates only run when requested by the user.
+- **Snapshots and rollback**: saves a snapshot of managed files before updating; restoring the previous version leaves worlds and saves untouched.
+- **New Pack invitations window**: three tabs, themed to match the current launcher theme, subtle transitions, progress reporting, and cancellation that waits safely for the active disk step.
+- **Consistent instance updates**: blocks launching while files are changing and reloads the component profile from disk so stale data never overwrites an update.
+- **Fresh GitHub metadata**: revision checks bypass stale release-list caching after a new pack revision is published.
 
-Поддерживаются публичные репозитории GitHub; приватные сборки в эту версию не входят. Windows x64 Release собран успешно; все **30 наборов CTest прошли**. На публичной сборке проверены публикация двух ревизий, анонимная загрузка, установка, обновление и откат с восстановлением локальной правки. Проверены запуск упакованного приложения и сохранность посторонних файлов и файла-маркера мира; игровая сессия Minecraft для 12.0.7 не проводилась.
+Only public GitHub repositories are supported; private packs are not included in this release. Windows x64 Release built successfully and all **30 CTest suites pass**. Publish of two revisions, anonymous download, install, update, and rollback with local-edit restoration were verified on the public example pack. Packaged app startup and preservation of unrelated files and a world marker file were verified; no Minecraft gameplay session was run for 12.0.7.
 
-[Описание версии и инструкция](docs/releases/12.0.7.md)
+[Release notes and instructions](docs/releases/12.0.7.md)
 
 ## 12.0.6
 
