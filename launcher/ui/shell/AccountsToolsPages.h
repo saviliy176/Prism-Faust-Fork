@@ -73,6 +73,7 @@ class ToolsPage : public QWidget {
 
    signals:
     void addInstanceClicked();
+    void sharedPacksClicked();
     void openSettingsClicked();
     void openGlobalLogClicked();
     void openNewsClicked();

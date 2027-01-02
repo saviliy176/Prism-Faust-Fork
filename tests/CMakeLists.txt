@@ -27,6 +27,10 @@ set(TEST_SOURCES
     XmlLogs_test.cpp
     Commandline_test.cpp
     OfflineAccount_test.cpp
+    SharedPack_test.cpp
+    SharedPackArchive_test.cpp
+    SharedPackProfile_test.cpp
+    GitHubPackService_test.cpp
 )
 
 # NOTE(@getchoo): Very funny way of aliasing the Qt generated `main` test functions to respective filenames
@@ -63,6 +67,14 @@ set_tests_properties(MotionScheduling PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=of
 
 add_executable(MotionPerformanceProbe MotionPerformanceProbe.cpp)
 target_link_libraries(MotionPerformanceProbe PRIVATE Launcher_logic Qt${QT_VERSION_MAJOR}::Widgets)
+
+add_executable(PackSharingUiTests PackSharingUi_test.cpp)
+target_link_libraries(PackSharingUiTests PRIVATE Launcher_logic Qt${QT_VERSION_MAJOR}::Test Qt${QT_VERSION_MAJOR}::Widgets)
+target_compile_definitions(PackSharingUiTests PRIVATE QT_FORCE_ASSERTS)
+add_test(NAME PackSharingUi COMMAND PackSharingUiTests)
+set_tests_properties(PackSharingUi PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
+add_executable(SharedPackIntegrationProbe SharedPackIntegrationProbe.cpp)
+target_link_libraries(SharedPackIntegrationProbe PRIVATE Launcher_logic Qt${QT_VERSION_MAJOR}::Core)
 
 #[[
 # TODO(@getchoo): Use this when we can use CMake 4.4 as our minimum version....one day

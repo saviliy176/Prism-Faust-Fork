@@ -42,6 +42,7 @@
 #include <QFileInfo>
 #include <QJsonDocument>
 #include <QJsonObject>
+#include <QThread>
 #include <QUuid>
 
 #include "Application.h"
@@ -284,6 +285,40 @@ bool BaseInstance::isRunning() const
     return m_isRunning;
 }
 
+bool BaseInstance::reserveForOperation(QObject* owner)
+{
+    Q_ASSERT(QThread::currentThread() == thread());
+    if (!owner || owner->thread() != thread() || isRunning() || m_launchController || isOperationReserved() ||
+        currentStatus() != Status::Present) {
+        return false;
+    }
+    m_operationOwner = owner;
+    m_operationOwnerDestroyed = connect(owner, &QObject::destroyed, this, [this] {
+        m_operationOwner.clear();
+        m_operationOwnerDestroyed = {};
+        emit propertiesChanged();
+    });
+    emit propertiesChanged();
+    return true;
+}
+
+void BaseInstance::releaseOperation(QObject* owner)
+{
+    Q_ASSERT(QThread::currentThread() == thread());
+    if (!owner || m_operationOwner != owner) {
+        return;
+    }
+    disconnect(m_operationOwnerDestroyed);
+    m_operationOwnerDestroyed = {};
+    m_operationOwner.clear();
+    emit propertiesChanged();
+}
+
+bool BaseInstance::isOperationReserved() const
+{
+    return !m_operationOwner.isNull();
+}
+
 void BaseInstance::setRunning(bool running)
 {
     if (running == m_isRunning) {
@@ -365,7 +400,7 @@ SettingsObject* BaseInstance::settings()
 
 bool BaseInstance::canLaunch() const
 {
-    return (!hasVersionBroken() && !isRunning());
+    return (!hasVersionBroken() && !isRunning() && !isOperationReserved());
 }
 
 bool BaseInstance::reloadSettings()

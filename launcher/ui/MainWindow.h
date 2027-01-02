@@ -252,6 +252,7 @@ class MainWindow : public QMainWindow {
     void applyShellMode();
     void toggleLegacyMode();
     void initFaustShell();
+    void openPackSharing();
     void maybeRunPreviewCapture();
     QMenu* createShellMoreMenu(QWidget* parent);
     void showShellInstanceMenu(const QString& id, const QPoint& globalPos);

@@ -47,6 +47,7 @@
 #include <QJsonDocument>
 #include <QSaveFile>
 #include <QTimer>
+#include <QThread>
 #include <QUuid>
 #include <expected>
 #include <memory>
@@ -77,8 +78,11 @@ PackProfile::PackProfile(MinecraftInstance* instance)
     d->m_instance = instance;
     d->m_saveTimer.setSingleShot(true);
     d->m_saveTimer.setInterval(5000);
-    d->interactionDisabled = instance->isRunning();
+    d->interactionDisabled = instance->isRunning() || instance->isOperationReserved();
     connect(d->m_instance, &BaseInstance::runningStatusChanged, this, &PackProfile::disableInteraction);
+    connect(d->m_instance, &BaseInstance::propertiesChanged, this, [this] {
+        disableInteraction(d->m_instance->isRunning());
+    });
     connect(&d->m_saveTimer, &QTimer::timeout, this, &PackProfile::save_internal);
     QTimer::singleShot(0, this, [this] {
         auto latestVersion = d->m_instance->settings()->getSetting("UseLatestMinecraftVersion");
@@ -235,6 +239,9 @@ Result<> loadPackProfile(PackProfile* parent, const QString& filename, Component
 
 void PackProfile::saveNow()
 {
+    if (m_externalChangePending) {
+        return;
+    }
     if (saveIsScheduled() && save_internal()) {
         d->m_saveTimer.stop();
     }
@@ -253,6 +260,9 @@ void PackProfile::buildingFromScratch()
 
 void PackProfile::scheduleSave()
 {
+    if (m_externalChangePending) {
+        return;
+    }
     if (!d->loaded) {
         qDebug() << d->m_instance->name() << "|" << "Component list should never save if it didn't successfully load";
         return;
@@ -286,6 +296,9 @@ QString PackProfile::patchFilePathForUid(const QString& uid) const
 
 bool PackProfile::save_internal()
 {
+    if (m_externalChangePending) {
+        return false;
+    }
     qDebug() << d->m_instance->name() << "|" << "Component list save performed now";
     auto filename = componentsFilePath();
     if (savePackProfile(filename, d->components)) {
@@ -329,6 +342,9 @@ Result<> PackProfile::load()
 
 Result<> PackProfile::reload(Net::Mode netmode)
 {
+    if (m_externalChangePending) {
+        return std::unexpected(tr("The instance profile is reserved for an external file operation."));
+    }
     // Do not reload when the update/resolve task is running. It is in control.
     if (d->m_updateTask) {
         if (d->m_updateTask->netMode() == netmode) {
@@ -355,6 +371,45 @@ Result<> PackProfile::reload(Net::Mode netmode)
     return {};
 }
 
+Result<> PackProfile::quiesceForExternalChange(ExternalChangeMode mode)
+{
+    Q_ASSERT(QThread::currentThread() == thread());
+    if (m_externalChangePending) {
+        return std::unexpected(tr("The instance profile is already reserved for an external file operation."));
+    }
+    if (d->m_updateTask) {
+        return std::unexpected(tr("Wait for the current component update to finish before changing the pack."));
+    }
+    if (mode == ExternalChangeMode::FlushPending && saveIsScheduled() && !save_internal()) {
+        return std::unexpected(tr("Could not save the current component list before changing the pack."));
+    }
+    d->m_saveTimer.stop();
+    d->dirty = false;
+    m_externalChangePending = true;
+    disableInteraction(d->m_instance->isRunning());
+    return {};
+}
+
+Result<> PackProfile::reloadFromDisk(Net::Mode netmode)
+{
+    Q_ASSERT(QThread::currentThread() == thread());
+    if (d->m_updateTask) {
+        return std::unexpected(tr("Wait for the current component update to finish before reloading the pack."));
+    }
+    d->m_saveTimer.stop();
+    d->dirty = false;
+    m_externalChangePending = false;
+    d->loaded = false;
+    invalidateLaunchProfile();
+    auto result = load();
+    disableInteraction(d->m_instance->isRunning());
+    if (!result) {
+        return result;
+    }
+    resolve(netmode);
+    return {};
+}
+
 Task::Ptr PackProfile::getCurrentTask()
 {
     return d->m_updateTask;
@@ -362,6 +417,9 @@ Task::Ptr PackProfile::getCurrentTask()
 
 void PackProfile::resolve(Net::Mode netmode)
 {
+    if (m_externalChangePending) {
+        return;
+    }
     auto updateTask = new ComponentUpdateTask(ComponentUpdateTask::Mode::Resolution, netmode, this);
     d->m_updateTask.reset(updateTask);
     connect(updateTask, &ComponentUpdateTask::succeeded, this, &PackProfile::updateSucceeded);
@@ -1017,6 +1075,7 @@ QString PackProfile::getComponentVersion(const QString& uid) const
 
 void PackProfile::disableInteraction(bool disable)
 {
+    disable = disable || m_externalChangePending || d->m_instance->isOperationReserved();
     if (d->interactionDisabled != disable) {
         d->interactionDisabled = disable;
         auto size = d->components.size();

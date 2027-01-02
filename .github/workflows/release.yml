@@ -23,6 +23,9 @@ jobs:
     secrets: inherit
 
   create_release:
+    # The Faust fork publishes its reviewed packages separately. Keep the
+    # upstream packaging job from renaming or drafting an existing fork release.
+    if: github.repository == 'PrismLauncher/PrismLauncher'
     needs: build_release
     permissions:
       contents: write

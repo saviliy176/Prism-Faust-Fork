@@ -105,6 +105,16 @@ class PackProfile : public QAbstractListModel {
     /// reload the list, reload all components, resolve dependencies
     Result<> reload(Net::Mode netmode);
 
+    enum class ExternalChangeMode { FlushPending, DiscardPending };
+
+    /// Pause profile writes before an external file transaction. GUI thread only.
+    /// DiscardPending is for recovery, where the current disk state is authoritative.
+    /// Every successful quiesce must be paired with reloadFromDisk, including after a failed transaction.
+    Result<> quiesceForExternalChange(ExternalChangeMode mode = ExternalChangeMode::FlushPending);
+
+    /// End the external-change pause and load the disk state without flushing stale components.
+    Result<> reloadFromDisk(Net::Mode netmode);
+
     // reload all components, resolve dependencies
     void resolve(Net::Mode netmode);
 
@@ -180,4 +190,5 @@ class PackProfile : public QAbstractListModel {
 
    private: /* data */
     std::unique_ptr<PackProfileData> d;
+    bool m_externalChangePending = false;
 };

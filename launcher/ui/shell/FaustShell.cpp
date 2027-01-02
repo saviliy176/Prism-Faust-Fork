@@ -263,6 +263,9 @@ FaustShell::FaustShell(ShellActions actions, QWidget* parent)
             m_actions.addInstance();
         }
     });
+    connect(m_toolsPage, &ToolsPage::sharedPacksClicked, this, [this] {
+        if (m_actions.sharedPacks) m_actions.sharedPacks();
+    });
     connect(m_toolsPage, &ToolsPage::openSettingsClicked, this, [this] {
         if (m_actions.openSettings) {
             m_actions.openSettings();

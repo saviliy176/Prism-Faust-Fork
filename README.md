@@ -4,7 +4,25 @@ A **vibe-coded** fork of [Prism Launcher](https://github.com/PrismLauncher/Prism
 
 > **Heads up:** This fork was heavily vibe-coded with AI assistance. Expect bold visuals, rapid iteration, and the occasional quirk — PRs and bug reports are welcome.
 
-## What's New in `v12.0.6-faust`
+## Новое в `v12.0.7-faust`: сборки по коду приглашения
+
+Своей сборкой Minecraft теперь можно поделиться одним кодом: автор публикует выбранные файлы в GitHub Releases, а друзья устанавливают отдельный экземпляр прямо из лаунчера. В этой версии поддерживаются **публичные репозитории GitHub**; приватные сборки не поддерживаются. Для установки опубликованной сборки вход в GitHub не нужен.
+
+Откройте **Tools → Shared Packs** или **File → Shared Packs…**. Окно **Pack invitations** содержит три вкладки:
+
+- **Install by code** — вставьте полученный код и запросите просмотр сборки. До установки видны название, описание, обложка и адрес сервера, если автор их указал, версия Minecraft, компоненты, ревизия, число файлов и их суммарный размер. Проверьте данные, задайте имя нового экземпляра и нажмите **Install pack**.
+- **Publish a pack** — сначала выберите локальный экземпляр в библиотеке. Укажите название, описание и существующий публичный репозиторий в формате `owner/name`; при желании добавьте обложку PNG/JPEG и адрес сервера. Проверьте список файлов: моды и конфигурация отмечены по умолчанию, ресурспаки и шейдерпаки можно включить вручную. После публикации скопируйте выданный лаунчером код кнопкой **Copy code** и передайте его друзьям. Повторная публикация той же сборки создаёт новую ревизию с прежним кодом.
+- **Updates & rollback** — для установленной по коду сборки проверьте обновления, просмотрите добавляемые, изменяемые и удаляемые файлы, локальные изменения и конфликты. Обновление применяется по нажатию кнопки. Перед ним создаётся локальный снимок управляемых файлов; **Restore previous version** возвращает предыдущий снимок после подтверждения.
+
+Для публикации нужен доступ GitHub с правом **Contents: read and write** к выбранному репозиторию. Поле токена можно оставить пустым, чтобы использовать сохранённое подключение Windows или имеющийся вход через Git Credential Manager. При отсутствии такого входа введите токен GitHub. Флажок **Remember connection on this device** изначально выключен; на Windows он сохраняет подключение в системном диспетчере учётных данных. Токен не записывается в настройки лаунчера или сборку.
+
+Обновление и откат затрагивают файлы, которыми управляет сборка, и её версии компонентов. **Миры и сохранения остаются на месте**; аккаунты и локальные параметры запуска не передаются автором. Изменённые вручную управляемые файлы могут быть заменены при обновлении — их состояние сохраняется в снимке. Конфликт с посторонним локальным файлом блокирует применение, пока он не разрешён. Остановите Minecraft перед публикацией, обновлением или откатом выбранного экземпляра.
+
+Загрузка приложения: [PrismForkByFaust-12.0.7-win64.zip](https://github.com/saviliy176/Prism-Faust-Fork/releases/download/v12.0.7-faust/PrismForkByFaust-12.0.7-win64.zip). Подробнее: [описание 12.0.7](docs/releases/12.0.7.md) и [история изменений](CHANGELOG.md). Windows x64 Release и все 30 наборов CTest прошли проверку; реальный цикл публикации, установки, обновления и отката проверен через GitHub.
+
+Попробовать установку по коду: `FAUST-P4LE66-H9XUY9LM` — публичный пример Vanilla 1.12.2 с двумя небольшими конфигурационными файлами, без клиента Minecraft и игровых ресурсов.
+
+## Previous Release — `v12.0.6-faust`
 
 - **Adaptive animation scheduling**: ambient effects and the 3D skin use up to 30 FPS in the active window and 5 FPS while inactive. Visual timers pause when hidden or minimized and resume when the window returns.
 - **Sleeping static backgrounds**: the None effect and zero-intensity effects stop producing frames once mouse parallax settles.
@@ -68,7 +86,7 @@ See the [release notes](docs/releases/12.0.5.md) and [changelog](CHANGELOG.md) f
 - **Brand-new shell (`FaustShell`)** — Replaces the classic toolbar-heavy Prism layout with a frosted navigation rail (`Home`, `Library`, `Themes`, `Accounts`, `Tools`), hero instance spotlight, quick-switch carousel, and an expanded card library with search, group filters, sorting, multi-select delete, and hover quick-play.
 - **Giant animated `PLAY` button** — Dual-gradient glow, diagonal hover sheen sweep, click ripple, and live state morphing (`PLAY` → `Launching` → `In Game` + `STOP`).
 - **13 vibrant built-in themes + Custom Theme Creator** — `Emerald Forge`, `Neon Cyber`, `Crimson Nether`, `Amethyst End`, `Solar Gold`, `Arctic Aurora`, `Sakura Drift`, `Ocean Prism`, `Retro Phosphor`, `Daylight Studio`, `Candy Pop`, `Obsidian Electric`, and `New Year Magic`.
-- **Live 60 FPS ambient effects (`AmbientCanvas`)** — `New Year`, `Aurora`, `Voxels`, `Embers`, `Starfield`, `Frost`, `Cyber Grid`, or `None`, with subtle mouse parallax, adjustable intensity, and per-theme wallpapers.
+- **Adaptive ambient effects (`AmbientCanvas`)** — `New Year`, `Aurora`, `Voxels`, `Embers`, `Starfield`, `Frost`, `Cyber Grid`, or `None`, with subtle mouse parallax, adjustable intensity, and per-theme wallpapers. Active effects use up to 30 FPS, inactive effects up to 5 FPS, and hidden or minimized effects pause.
 - **Custom vector icons & native polish** — 46 HiDPI-crisp `QPainterPath` vector icons (`FaustIcons`), Windows 11 DWM title bar tinting, smooth page transitions, toast notifications, synthesized UI sounds, and a zero-ghosting opaque live-backdrop scroll viewport.
 - **100% Prism underneath** — All core Prism Launcher features stay intact, and you can toggle back to **Classic Prism UI** anytime from the menu (`≡`) or Theme Studio.
 

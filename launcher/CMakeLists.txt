@@ -1284,6 +1284,14 @@ endif()
 
 # Add executable
 add_library(Launcher_logic STATIC ${LOGIC_SOURCES} ${LAUNCHER_SOURCES} ${LAUNCHER_RESOURCES})
+target_sources(Launcher_logic PRIVATE
+    sharing/SharedPack.cpp sharing/SharedPack.h
+    sharing/PackStore.cpp sharing/PackStore.h
+    sharing/GitHubPackService.cpp sharing/GitHubPackService.h
+    sharing/GitHubCredentialStore.cpp sharing/GitHubCredentialStore.h
+    sharing/PackSharingController.cpp sharing/PackSharingController.h
+    ui/shell/PackSharingDialog.cpp ui/shell/PackSharingDialog.h
+)
 target_include_directories(Launcher_logic PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
 target_compile_definitions(Launcher_logic PUBLIC LAUNCHER_APPLICATION)
 
@@ -1342,7 +1350,7 @@ target_link_libraries(Launcher_logic
     Launcher_rainbow
 )
 if(WIN32)
-    target_link_libraries(Launcher_logic dwmapi winmm)
+    target_link_libraries(Launcher_logic dwmapi winmm advapi32)
 endif()
 if (TARGET ${Launcher_QT_DBUS})
     target_compile_definitions(Launcher_logic PUBLIC WITH_QTDBUS)

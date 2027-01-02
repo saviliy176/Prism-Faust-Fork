@@ -127,6 +127,7 @@
 #include "ui/instanceview/InstanceView.h"
 #include "ui/motion/FaustAudio.h"
 #include "ui/shell/DownloadSourceDialog.h"
+#include "ui/shell/PackSharingDialog.h"
 #include "ui/motion/ThemeCrossfadeOverlay.h"
 #include "ui/motion/ToastNotification.h"
 #include "ui/shell/DwmTitleBar.h"
@@ -1020,6 +1021,11 @@ void showBatchDeleteDialog(QWidget* parent,
 MainWindow::MainWindow(QWidget* parent) : QMainWindow(parent), ui(new Ui::MainWindow)
 {
     ui->setupUi(this);
+
+    auto* sharingAction = new QAction(tr("Shared Packs…"), this);
+    sharingAction->setObjectName(QStringLiteral("actionSharedPacks"));
+    connect(sharingAction, &QAction::triggered, this, &MainWindow::openPackSharing);
+    ui->fileMenu->insertAction(ui->actionAddInstance, sharingAction);
 
     setWindowIcon(APPLICATION->logo());
     setWindowTitle(APPLICATION->applicationDisplayName());
@@ -3123,6 +3129,7 @@ void MainWindow::initFaustShell()
     actions.openFolderSelected = [this] { on_actionViewSelectedInstFolder_triggered(); };
     actions.copySelected = [this] { on_actionCopyInstance_triggered(); };
     actions.exportSelected = [this] { on_actionExportInstance_triggered(); };
+    actions.sharedPacks = [this] { openPackSharing(); };
     actions.createShortcutSelected = [this] { on_actionCreateInstanceShortcut_triggered(); };
     actions.changeIconSelected = [this] { on_actionChangeInstIcon_triggered(); };
     actions.renameSelected = [this] {
@@ -3281,11 +3288,20 @@ void MainWindow::showShellInstanceMenu(const QString& id, const QPoint& globalPo
     menu->addAction(ui->actionChangeInstGroup);
     menu->addAction(ui->actionCopyInstance);
     menu->addAction(ui->actionExportInstance);
+    auto* sharePack = menu->addAction(tr("Shared Pack / Invitation…"));
+    connect(sharePack, &QAction::triggered, this, &MainWindow::openPackSharing);
     menu->addAction(ui->actionCreateInstanceShortcut);
     menu->addSeparator();
     menu->addAction(ui->actionDeleteInstance);
 
     menu->popup(globalPos);
+}
+
+void MainWindow::openPackSharing()
+{
+    PackSharingDialog dialog(m_selectedInstance, this);
+    dialog.exec();
+    if (m_shell) m_shell->refreshAll();
 }
 
 void MainWindow::maybeRunPreviewCapture()

@@ -902,6 +902,7 @@ void ToolsPage::rebuildHub()
     };
 
     addGroup(tr("Discover & Manage"), {
+        { FaustIcons::Icon::Export, tr("Shared Packs"), tr("Invite codes, updates & rollback"), m_tokens.positive, [this] { emit sharedPacksClicked(); } },
         { FaustIcons::Icon::Plus, tr("New Instance"), tr("Create vanilla or import modpacks"), m_tokens.accent, [this] { emit addInstanceClicked(); } },
         { FaustIcons::Icon::Settings, tr("Launcher Settings"), tr("Java, memory, network & defaults"), m_tokens.accent2, [this] { emit openSettingsClicked(); } },
         { FaustIcons::Icon::Console, tr("Global Console"), tr("Inspect launcher logs & errors"), m_tokens.positive, [this] { emit openGlobalLogClicked(); } },

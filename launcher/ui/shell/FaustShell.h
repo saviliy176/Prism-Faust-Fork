@@ -50,6 +50,7 @@ struct ShellActions {
     std::function<void()> openFolderSelected;
     std::function<void()> copySelected;
     std::function<void()> exportSelected;
+    std::function<void()> sharedPacks;
     std::function<void()> createShortcutSelected;
     std::function<void()> changeIconSelected;
     std::function<void()> renameSelected;

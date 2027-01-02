@@ -42,6 +42,7 @@
 #include <QList>
 #include <QMenu>
 #include <QObject>
+#include <QPointer>
 #include <QProcess>
 #include <QSet>
 #include <cassert>
@@ -116,6 +117,12 @@ class BaseInstance : public QObject {
     void setMinecraftRunning(bool running);
     void setRunning(bool running);
     bool isRunning() const;
+
+    /// GUI-thread exclusive reservation for an operation that changes instance files.
+    /// Running instances and instances with a launch in progress cannot be reserved.
+    bool reserveForOperation(QObject* owner);
+    void releaseOperation(QObject* owner);
+    bool isOperationReserved() const;
     int64_t totalTimePlayed() const;
     int64_t lastTimePlayed() const;
     bool countTimePlayed() const;
@@ -319,6 +326,8 @@ class BaseInstance : public QObject {
     bool m_specificSettingsLoaded = false;
 
     std::unique_ptr<LaunchController> m_launchController;
+    QPointer<QObject> m_operationOwner;
+    QMetaObject::Connection m_operationOwnerDestroyed;
     InstanceWindow* m_window = nullptr;
 };
 
