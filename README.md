@@ -4,23 +4,23 @@ A **vibe-coded** fork of [Prism Launcher](https://github.com/PrismLauncher/Prism
 
 > **Heads up:** This fork was heavily vibe-coded with AI assistance. Expect bold visuals, rapid iteration, and the occasional quirk — PRs and bug reports are welcome.
 
-## Новое в `v12.0.7-faust`: сборки по коду приглашения
+## New in `v12.0.7-faust`: Shared Packs by Invitation Code
 
-Своей сборкой Minecraft теперь можно поделиться одним кодом: автор публикует выбранные файлы в GitHub Releases, а друзья устанавливают отдельный экземпляр прямо из лаунчера. В этой версии поддерживаются **публичные репозитории GitHub**; приватные сборки не поддерживаются. Для установки опубликованной сборки вход в GitHub не нужен.
+You can now share a Minecraft modpack with a single code: the author publishes selected files to GitHub Releases, and friends install an isolated instance directly inside the launcher. This release supports **public GitHub repositories**; private packs are not supported. Recipients do not need a GitHub account or token to install a published pack.
 
-Откройте **Tools → Shared Packs** или **File → Shared Packs…**. Окно **Pack invitations** содержит три вкладки:
+Open **Tools → Shared Packs** or **File → Shared Packs…**. The **Pack invitations** window has three tabs:
 
-- **Install by code** — вставьте полученный код и запросите просмотр сборки. До установки видны название, описание, обложка и адрес сервера, если автор их указал, версия Minecraft, компоненты, ревизия, число файлов и их суммарный размер. Проверьте данные, задайте имя нового экземпляра и нажмите **Install pack**.
-- **Publish a pack** — сначала выберите локальный экземпляр в библиотеке. Укажите название, описание и существующий публичный репозиторий в формате `owner/name`; при желании добавьте обложку PNG/JPEG и адрес сервера. Проверьте список файлов: моды и конфигурация отмечены по умолчанию, ресурспаки и шейдерпаки можно включить вручную. После публикации скопируйте выданный лаунчером код кнопкой **Copy code** и передайте его друзьям. Повторная публикация той же сборки создаёт новую ревизию с прежним кодом.
-- **Updates & rollback** — для установленной по коду сборки проверьте обновления, просмотрите добавляемые, изменяемые и удаляемые файлы, локальные изменения и конфликты. Обновление применяется по нажатию кнопки. Перед ним создаётся локальный снимок управляемых файлов; **Restore previous version** возвращает предыдущий снимок после подтверждения.
+- **Install by code** — paste the invitation code and preview the pack. Before installing, you can review the title, description, optional cover image and server address, Minecraft version, components, revision, file count, and total size. Enter a name for the new instance and click **Install pack**.
+- **Publish a pack** — first select a local instance in your library. Enter a title, description, and an existing public GitHub repository in `owner/name` format; optionally attach a PNG/JPEG cover image and server address. Review the file list: mods and config are selected by default, while resource packs and shader packs can be added manually. After publishing, copy the generated code with **Copy code** and share it with friends. Republishing the same pack creates a new revision under the same code.
+- **Updates & rollback** — for an installed shared pack, check for updates and inspect added, modified, and removed files, local edits, and conflicts before applying. Updates run only when you click **Apply update**. A local snapshot of managed files is created beforehand; **Restore previous version** rolls back to the previous snapshot after confirmation.
 
-Для публикации нужен доступ GitHub с правом **Contents: read and write** к выбранному репозиторию. Поле токена можно оставить пустым, чтобы использовать сохранённое подключение Windows или имеющийся вход через Git Credential Manager. При отсутствии такого входа введите токен GitHub. Флажок **Remember connection on this device** изначально выключен; на Windows он сохраняет подключение в системном диспетчере учётных данных. Токен не записывается в настройки лаунчера или сборку.
+Publishing requires GitHub access with **Contents: read and write** permission on the target repository. You can leave the token field blank to reuse a saved Windows connection or an existing Git Credential Manager sign-in, or enter a GitHub token manually. **Remember connection on this device** is off by default; on Windows, it stores the connection in the system Credential Manager. Tokens are never saved to launcher settings or included in packs.
 
-Обновление и откат затрагивают файлы, которыми управляет сборка, и её версии компонентов. **Миры и сохранения остаются на месте**; аккаунты и локальные параметры запуска не передаются автором. Изменённые вручную управляемые файлы могут быть заменены при обновлении — их состояние сохраняется в снимке. Конфликт с посторонним локальным файлом блокирует применение, пока он не разрешён. Остановите Minecraft перед публикацией, обновлением или откатом выбранного экземпляра.
+Updates and rollbacks only touch pack-managed files and component versions. **Worlds and saves remain untouched**; accounts and local launch settings are never uploaded by the author. Manually edited managed files may be replaced during an update, with their prior state preserved in the snapshot. A conflict with an unrelated local file blocks applying the update until resolved. Stop Minecraft before publishing, updating, or rolling back the selected instance.
 
-Загрузка приложения: [PrismForkByFaust-12.0.7-win64.zip](https://github.com/saviliy176/Prism-Faust-Fork/releases/download/v12.0.7-faust/PrismForkByFaust-12.0.7-win64.zip). Подробнее: [описание 12.0.7](docs/releases/12.0.7.md) и [история изменений](CHANGELOG.md). Windows x64 Release и все 30 наборов CTest прошли проверку; реальный цикл публикации, установки, обновления и отката проверен через GitHub.
+Download: [PrismForkByFaust-12.0.7-win64.zip](https://github.com/saviliy176/Prism-Faust-Fork/releases/download/v12.0.7-faust/PrismForkByFaust-12.0.7-win64.zip). See [12.0.7 release notes](docs/releases/12.0.7.md) and [CHANGELOG.md](CHANGELOG.md). Windows x64 Release and all 30 CTest suites pass; the real publish, install, update, and rollback flow has been verified on GitHub.
 
-Попробовать установку по коду: `FAUST-P4LE66-H9XUY9LM` — публичный пример Vanilla 1.12.2 с двумя небольшими конфигурационными файлами, без клиента Minecraft и игровых ресурсов.
+Try installing by code: `FAUST-P4LE66-H9XUY9LM` — a public Vanilla 1.12.2 example with two small config files, without the Minecraft client or game assets.
 
 ## Previous Release — `v12.0.6-faust`
 
