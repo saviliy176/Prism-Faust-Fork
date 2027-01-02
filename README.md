@@ -48,39 +48,6 @@ Download [**PrismForkByFaust-12.0.5-win64.zip**](https://github.com/saviliy176/P
 
 See the [release notes](docs/releases/12.0.5.md) and [changelog](CHANGELOG.md) for details.
 
-## Previous Release — `v12.0.4-faust`
-
-- **Dual Download Source (`Prism Meta` vs `Official Mojang Direct`)** — Users whose ISP throttles or blocks `meta.prismlauncher.org` without VPN can switch directly to official Mojang/Fabric/Quilt servers right from **Tools → Download Source**:
-  - **Vanilla (`net.minecraft`)**: Official Mojang Version Manifest v2 (`piston-meta.mojang.com`, automatic fallback to `launchermeta.mojang.com`), `downloads.client.url`, `libraries.minecraft.net`, `assetIndex.url`, and `resources.download.minecraft.net`.
-  - **Fabric & Quilt**: Direct official `meta.fabricmc.net/v2` and `meta.quiltmc.org/v3` APIs (including Minecraft `26.x` handling where Quilt omits `hashed` JARs).
-  - **Forge / NeoForge**: Uses Prism Meta when reachable, with official Forge `promotions_slim.json` and NeoForge Maven release list fallback (note: Forge 1.13+/NeoForge version JSONs still need Prism's `ForgeWrapper` metadata when available).
-  - **Live mode switching**: Separate `meta/mojang_direct/` cache with instant in-memory reset — no restart needed. Also adds `LibraryURLOverride` and fixes the NeoForge filter signal in `CustomPage`.
-- **Redesigned Download Source Control Window (`DownloadSourceDialog`)** — Dedicated window opened from **Tools → Download Source** with a crisp, unslopped layout: side-by-side source selector cards, hairline-divided loader compatibility strip, live 2-column endpoint latency table (all 8 official endpoints with monospace hosts and tabular millisecond readings), expandable **Advanced URLs** drawer, and instant **Reset defaults / Apply**.
-
-> In 12.0.4, Download Source changed metadata/static asset servers only; offline-account changes were introduced separately in 12.0.5.
-
-## Previous Release — `v12.0.3-faust`
-
-- **Complete Audio Engine Rewrite (`FaustAudio` v2)** — Replaced the old mono `PlaySoundW` beeper with a 48 kHz stereo polyphonic `waveOut` mixer (up to 16 simultaneous voices, zero cut-off pops, automatic idle close after 1.2 s of silence).
-- **DSP Mastering & Perceptual Volume** — Stereo Schroeder reverb, 1-pole warmth low-pass filter (`950 Hz – 18 kHz`), soft `tanh` limiter, and perceptual `vol^2.2` volume curve (defaults to a subtle `35%`).
-- **6 Studio Sound Packs** — `Matte Glass` (default), `Soft Wood`, `Crystal`, `Warm Synth`, `Mechanical`, and `Retro Soft`, all synthesized in stereo.
-- **Dedicated Sound Studio Card in Themes & Effects** — Master toggle, pack selector, **Master Volume**, **Pitch Shift (`-12 … +12 st`)**, **Tone / Warmth**, **Space / Reverb**, **Preview Launch**, **Reset Audio**, and a full **Per-Event Mixer** (per-event mute, `0–150%` gain trim, preview button, and custom `.wav` loader supporting PCM 8/16/24/32-bit & Float 32-bit up to 8 s).
-- **Quiet by Default** — `Button Click` and `Tab Switch` are turned **off** by default so regular navigation stays calm until you choose to enable them.
-
-## Previous Release — `v12.0.2-faust`
-
-- **Interactive 3D Skin Viewer (`Skin3DWidget`)** — Full software-rendered 3D Minecraft character inside **Accounts** supporting 64×64 & legacy 64×32 skins, Classic & Slim arms, overlay layers, Lambertian lighting, pedestal glow, drag-to-orbit, double-click reset, and a procedural Steve fallback.
-- **Smart Crash Diagnosis Card (`CrashAnalyzer`)** — Automatically inspects the latest crash report or `logs/latest.log` when an instance crashes and shows an actionable card on **Home** with one-click **Boost RAM**, **Open Mods**, **Open Log**, **Copy Report**, and **Dismiss**.
-- **Tactile UI Sound Engine (`FaustAudio`)** — Zero-dependency synthesized 44.1 kHz PCM WAV feedback (tab switch, click, theme chime, launch, warning, delete) via Win32 `winmm`, with an **Enable / Volume / Test** section in **Themes & Effects**.
-- **One-Click JVM Optimization Presets (`JvmPresets`)** — Compact **Performance** bar on **Home** with **Default**, **Balanced**, **Max FPS** (Aikar-style G1GC flags tuned to system RAM), and **Low RAM** presets.
-- **Responsive Action Row Fix** — Wrapped hero instance action pills (`ActionFlowLayout`) so buttons never clip or overlap at compact widths (`1120×700` and smaller).
-
-## Previous Release — `v12.0.1-faust`
-
-- **New Year Magic theme & `New Year` animated effect** — Midnight spruce, champagne gold & festive ruby palette with a draped twinkling fairy-light garland, 6-arm falling crystal snowflakes, rising golden sparkles, and delicate firework starbursts.
-- **Batch Instance Delete & Multi-Select Mode** — Click **Select** in the Library (or **Delete...** / `≡ → Select & Delete Multiple...`) to toggle animated checkboxes on cards, use **Select All / Clear / Delete Selected / Delete All**, and confirm safely in the custom-styled `BatchDeleteDialog`.
-- **Custom Theme Creator** — Click **+ Create Theme** inside **Themes** to design your own themes with a live preview, 8 color pickers, **per-theme custom background image (wallpaper) + dim slider**, effect/intensity, Play button style, corner radius, edit & delete buttons, and full `faust-v2` JSON export/import.
-
 ## What's Different from Prism Launcher
 
 - **Brand-new shell (`FaustShell`)** — Replaces the classic toolbar-heavy Prism layout with a frosted navigation rail (`Home`, `Library`, `Themes`, `Accounts`, `Tools`), hero instance spotlight, quick-switch carousel, and an expanded card library with search, group filters, sorting, multi-select delete, and hover quick-play.
